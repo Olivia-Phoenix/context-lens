@@ -56,6 +56,16 @@
         <div id="mode-note" class="mode-note"></div>
       </div>
 
+      <div id="timeline-controls" class="timeline-toolbar" hidden>
+        <div class="zoom-controls" role="group" aria-label="Timeline zoom">
+          <button id="timeline-zoom-out" class="zoom-btn" type="button" aria-label="Zoom out">−</button>
+          <span id="timeline-zoom-level" class="zoom-level" aria-live="polite">1.0×</span>
+          <button id="timeline-zoom-in" class="zoom-btn" type="button" aria-label="Zoom in">+</button>
+          <button id="timeline-zoom-fit" class="zoom-btn zoom-fit" type="button">Fit</button>
+        </div>
+        <span id="timeline-key-hint" class="zoom-hint">←/→ step · Ctrl+wheel zoom</span>
+      </div>
+
       <div id="line-row" class="line-row">
         <div id="used-bar" class="used-bar" role="group" aria-label="Used context"></div>
         <button id="pending-strip" class="pending-strip" type="button" hidden></button>

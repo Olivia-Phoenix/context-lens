@@ -71,3 +71,28 @@ def test_timeline_wiring_names_present():
         "pinnedRequestKey",
     ):
         assert name in js, name
+
+
+def test_timeline_zoom_hooks_and_wiring_exist():
+    html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    for hook in (
+        "timeline-controls",
+        "timeline-zoom-out",
+        "timeline-zoom-level",
+        "timeline-zoom-in",
+        "timeline-zoom-fit",
+        "timeline-key-hint",
+    ):
+        assert f'id="{hook}"' in html, hook
+    assert "←/→ step · Ctrl+wheel zoom" in html
+    js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    for name in (
+        "timelineZoom",
+        "timeline-track",
+        "timeline-viewport",
+        "anchoredScroll",
+        "wheelZoom",
+        "pointerdown",
+        "shiftKey",
+    ):
+        assert name in js, name

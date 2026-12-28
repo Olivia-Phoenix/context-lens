@@ -8,6 +8,9 @@
 
   const state = {
     refreshing: false,
+    timelineZoom: 1,
+    timelineDrag: null,
+    suppressTimelineClick: false,
     sessions: [],
     defaultSession: null,
     sessionId: null,
@@ -300,6 +303,9 @@
     state.groupShown = PAGE_ROWS;
     state.previewKey = null;
     state.previewName = null;
+    state.timelineZoom = 1;
+    state.timelineDrag = null;
+    state.suppressTimelineClick = false;
     state.sessionsFailed = false;
 
     const select = byId("session-select");
@@ -656,6 +662,91 @@
     summary.hidden = false;
   }
 
+  function renderTimelineZoomControls() {
+    const zoom = state.timelineZoom;
+    byId("timeline-zoom-level").textContent = zoom.toFixed(1) + "×";
+    byId("timeline-zoom-out").disabled = zoom <= Logic.Z_MIN;
+    byId("timeline-zoom-fit").disabled = zoom <= Logic.Z_MIN;
+    byId("timeline-zoom-in").disabled = zoom >= Logic.Z_MAX;
+  }
+
+  function zoomTimeline(newZoom, options = {}) {
+    const zoom = Logic.clampZoom(newZoom);
+    if (zoom === state.timelineZoom) return;
+    const viewport = byId("used-bar");
+    const track = byId("timeline-track");
+    if (!viewport || !track) {
+      state.timelineZoom = zoom;
+      renderTimelineZoomControls();
+      return;
+    }
+
+    const oldWidth =
+      track.getBoundingClientRect().width ||
+      viewport.clientWidth * state.timelineZoom;
+    const oldScroll = viewport.scrollLeft;
+    let centreFraction = null;
+    if (options.mode === "selected") {
+      const selected = track.querySelector(".selected");
+      if (selected) {
+        const vpRect = viewport.getBoundingClientRect();
+        const selRect = selected.getBoundingClientRect();
+        const centre = oldScroll + (selRect.left - vpRect.left) + selRect.width / 2;
+        centreFraction = oldWidth > 0 ? centre / oldWidth : null;
+      }
+    }
+
+    state.timelineZoom = zoom;
+    track.style.width = zoom * 100 + "%";
+    renderTimelineZoomControls();
+
+    const newWidth =
+      track.getBoundingClientRect().width || viewport.clientWidth * zoom;
+    const maxScroll = Math.max(0, track.scrollWidth - viewport.clientWidth);
+    let nextScroll;
+    if (options.mode === "fit") {
+      nextScroll = 0;
+    } else if (options.mode === "selected" && centreFraction !== null) {
+      nextScroll = centreFraction * newWidth - viewport.clientWidth / 2;
+    } else {
+      const anchorX =
+        options.anchorX === undefined
+          ? viewport.clientWidth / 2
+          : options.anchorX;
+      nextScroll = Logic.anchoredScroll(
+        oldScroll,
+        anchorX,
+        viewport.clientWidth,
+        oldWidth,
+        newWidth
+      );
+    }
+    viewport.scrollLeft = Math.min(maxScroll, Math.max(0, Math.round(nextScroll)));
+    if (options.mode === "selected") ensureTimelineSelectionVisible();
+  }
+
+  function ensureTimelineSelectionVisible() {
+    const viewport = byId("used-bar");
+    const track = byId("timeline-track");
+    if (!viewport || !track) return;
+    const selected = track.querySelector(".selected");
+    if (!selected) return;
+    const left = selected.offsetLeft;
+    const right = left + selected.offsetWidth;
+    const viewLeft = viewport.scrollLeft;
+    const viewRight = viewLeft + viewport.clientWidth;
+    const maxScroll = Math.max(0, track.scrollWidth - viewport.clientWidth);
+    const margin = 24;
+    if (left < viewLeft) {
+      viewport.scrollLeft = Math.min(maxScroll, Math.max(0, left - margin));
+    } else if (right > viewRight) {
+      viewport.scrollLeft = Math.min(
+        maxScroll,
+        Math.max(0, right - viewport.clientWidth + margin)
+      );
+    }
+  }
+
   function renderTimelineLine() {
     const bar = byId("used-bar");
     const pending = byId("pending-strip");
@@ -669,6 +760,8 @@
 
     note.textContent = "one band per request · oldest → newest · click a band";
     requestSelect.hidden = !requests.length;
+    bar.classList.add("timeline-viewport");
+    byId("timeline-controls").hidden = !requests.length;
 
     clear(requestSelect);
     for (const request of requests) {
@@ -712,10 +805,16 @@
     }
 
     renderRequestSummary(effective);
+    renderTimelineZoomControls();
+
+    const track = el("div", "timeline-track");
+    track.id = "timeline-track";
+    track.style.width = state.timelineZoom * 100 + "%";
+    bar.append(track);
 
     const layout = timelineLayout(state.snapshot);
     if (!layout.length) {
-      bar.append(
+      track.append(
         el("div", "line-empty", "No positive request additions in this epoch.")
       );
     } else {
@@ -744,7 +843,7 @@
               " tokens, context reduced, " +
               (request.label || "")
           );
-          bar.append(marker);
+          track.append(marker);
         } else {
           const seg = el("button", "bar-seg timeline");
           seg.type = "button";
@@ -770,11 +869,12 @@
               (request.label || "") +
               ". Click to inspect."
           );
-          bar.append(seg);
+          track.append(seg);
         }
       }
     }
 
+    ensureTimelineSelectionVisible();
     clear(pending);
     if (pendingOk) {
       const pendingData = currentPending();
@@ -822,6 +922,9 @@
     requestSelect.hidden = true;
     jumpLatest.hidden = true;
     summary.hidden = true;
+    byId("timeline-controls").hidden = true;
+    bar.classList.remove("timeline-viewport", "dragging");
+    state.timelineDrag = null;
     setModeButtons();
 
     if (!state.snapshot) {
@@ -1452,6 +1555,84 @@
     }
   }
 
+  function onTimelineWheel(event) {
+    if (state.mode !== "timeline") return;
+    const viewport = byId("used-bar");
+    const track = byId("timeline-track");
+    if (!viewport || !track) return;
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      const next = Logic.wheelZoom(state.timelineZoom, event.deltaY);
+      if (next !== state.timelineZoom) {
+        zoomTimeline(next, {
+          mode: "anchor",
+          anchorX: event.clientX - viewport.getBoundingClientRect().left,
+        });
+      }
+    } else if (event.shiftKey) {
+      event.preventDefault();
+      viewport.scrollLeft += event.deltaY || event.deltaX;
+    }
+  }
+
+  function onTimelinePointerDown(event) {
+    if (state.mode !== "timeline" || event.button !== 0) return;
+    const viewport = byId("used-bar");
+    if (!viewport || !byId("timeline-track")) return;
+    state.suppressTimelineClick = false;
+    state.timelineDrag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startScroll: viewport.scrollLeft,
+      moved: false,
+    };
+  }
+
+  function onTimelinePointerMove(event) {
+    const drag = state.timelineDrag;
+    if (!drag || drag.pointerId !== event.pointerId || state.mode !== "timeline") {
+      return;
+    }
+    const viewport = byId("used-bar");
+    if (!viewport) return;
+    const dx = event.clientX - drag.startX;
+    if (!drag.moved) {
+      if (Math.abs(dx) <= 4) return;
+      drag.moved = true;
+      viewport.classList.add("dragging");
+      try {
+        viewport.setPointerCapture(event.pointerId);
+      } catch (error) {
+        /* pointer capture is an enhancement */
+      }
+    }
+    event.preventDefault();
+    viewport.scrollLeft = drag.startScroll - dx;
+  }
+
+  function onTimelinePointerEnd(event) {
+    const drag = state.timelineDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const viewport = byId("used-bar");
+    state.timelineDrag = null;
+    if (viewport) {
+      viewport.classList.remove("dragging");
+      try {
+        if (viewport.hasPointerCapture(event.pointerId)) {
+          viewport.releasePointerCapture(event.pointerId);
+        }
+      } catch (error) {
+        /* already released */
+      }
+    }
+    if (drag.moved) {
+      state.suppressTimelineClick = true;
+      window.setTimeout(() => {
+        state.suppressTimelineClick = false;
+      }, 0);
+    }
+  }
+
   function wireEvents() {
     byId("session-select").addEventListener("change", (event) => {
       if (event.target.value) selectSession(event.target.value, { push: true });
@@ -1466,7 +1647,12 @@
       const target = event.target.closest("[data-group]");
       if (target) selectGroup(target.dataset.group);
     });
-    byId("used-bar").addEventListener("click", (event) => {
+    const usedBar = byId("used-bar");
+    usedBar.addEventListener("click", (event) => {
+      if (state.suppressTimelineClick) {
+        state.suppressTimelineClick = false;
+        return;
+      }
       const groupTarget = event.target.closest("[data-group]");
       if (groupTarget) {
         selectGroup(groupTarget.dataset.group);
@@ -1474,6 +1660,22 @@
       }
       const requestTarget = event.target.closest("[data-request]");
       if (requestTarget) selectRequest(requestTarget.dataset.request);
+    });
+    usedBar.addEventListener("wheel", onTimelineWheel, { passive: false });
+    usedBar.addEventListener("pointerdown", onTimelinePointerDown);
+    usedBar.addEventListener("pointermove", onTimelinePointerMove);
+    usedBar.addEventListener("pointerup", onTimelinePointerEnd);
+    usedBar.addEventListener("pointercancel", onTimelinePointerEnd);
+    byId("timeline-zoom-out").addEventListener("click", () => {
+      zoomTimeline(Logic.nextZoom(state.timelineZoom, 1 / 1.5), {
+        mode: "selected",
+      });
+    });
+    byId("timeline-zoom-in").addEventListener("click", () => {
+      zoomTimeline(Logic.nextZoom(state.timelineZoom, 1.5), { mode: "selected" });
+    });
+    byId("timeline-zoom-fit").addEventListener("click", () => {
+      zoomTimeline(1, { mode: "fit" });
     });
     byId("pending-strip").addEventListener("click", () => selectRequest("pending"));
     byId("request-select").addEventListener("change", (event) => {
