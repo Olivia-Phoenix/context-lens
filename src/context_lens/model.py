@@ -1,0 +1,313 @@
+"""Normalise OpenCode usage/raw/context payloads into one UI snapshot."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Sequence
+
+from .content import cap_content, extract_part_text, make_preview
+from .groups import GROUPS, group_for_bucket
+from .timeline import build_timeline
+
+
+@dataclass
+class SnapshotBundle:
+    snapshot: dict
+    contents: dict[str, dict]
+
+
+def _int(value: Any) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _dict(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def allocate(total: int, weights: Sequence[int]) -> list[int]:
+    """Split *total* across *weights* by largest remainder; the sum is exact."""
+    clean = [max(0, _int(weight)) for weight in weights]
+    if total <= 0 or not clean:
+        return [0] * len(clean)
+    weight_sum = sum(clean)
+    if weight_sum <= 0:
+        return [0] * len(clean)
+
+    shares = [(weight * total) // weight_sum for weight in clean]
+    remainders = [(weight * total) % weight_sum for weight in clean]
+    leftover = total - sum(shares)
+    order = sorted(range(len(clean)), key=lambda index: (-remainders[index], index))
+    for index in order[:leftover]:
+        shares[index] += 1
+    return shares
+
+
+def normalize_session(raw: dict) -> dict:
+    raw = _dict(raw)
+    location = _dict(raw.get("location"))
+    time_info = _dict(raw.get("time"))
+    title = raw.get("title")
+    title = title.strip() if isinstance(title, str) else ""
+    return {
+        "id": str(raw.get("id") or ""),
+        "title": title or "(untitled)",
+        "directory": str(location.get("directory") or ""),
+        "updated": _int(time_info.get("updated")),
+    }
+
+
+def _window(usage: dict) -> dict:
+    win = _dict(usage.get("window"))
+    measured_raw = _int(win.get("measured"))
+    estimated_total = _int(usage.get("estimatedTotal"))
+    is_estimated = measured_raw <= 0
+    measured = estimated_total if is_estimated else measured_raw
+    limit = max(0, _int(win.get("limit")))
+    reserve = max(0, _int(win.get("reserve")))
+
+    raw_trigger = win.get("compactionTrigger")
+    try:
+        trigger = int(raw_trigger) if raw_trigger is not None else None
+    except (TypeError, ValueError):
+        trigger = None
+
+    if limit > 0:
+        used_tokens = min(measured, limit)
+        free = limit - used_tokens
+        reserve_tokens = min(reserve, free)
+        headroom_tokens = free - reserve_tokens
+        used_pct = used_tokens / limit * 100
+        headroom_pct = headroom_tokens / limit * 100
+        reserve_pct = reserve_tokens / limit * 100
+        trigger_pct = trigger / limit * 100 if trigger is not None else None
+    else:
+        used_tokens = measured
+        headroom_tokens = 0
+        reserve_tokens = 0
+        used_pct = 0.0
+        headroom_pct = 0.0
+        reserve_pct = 0.0
+        trigger_pct = None
+
+    return {
+        "measured": measured,
+        "estimated": is_estimated,
+        "limit": limit,
+        "trigger": trigger,
+        "reserve": reserve,
+        "model": _dict(win.get("model")),
+        "usedTokens": used_tokens,
+        "headroomTokens": headroom_tokens,
+        "reserveTokens": reserve_tokens,
+        "usedPct": used_pct,
+        "headroomPct": headroom_pct,
+        "reservePct": reserve_pct,
+        "triggerPct": trigger_pct,
+        "freeUntilCompaction": max(0, trigger - measured) if trigger is not None else None,
+    }
+
+
+def _subtitle(part: dict) -> str:
+    ref = _dict(part.get("ref"))
+    role = part.get("role") if isinstance(part.get("role"), str) else ""
+    tool_name = ref.get("toolName")
+    if isinstance(tool_name, str) and tool_name:
+        return f"{tool_name} · {role}" if role else tool_name
+    source = ref.get("source")
+    if isinstance(source, str) and source:
+        return source
+    slot = part.get("slot")
+    if slot == "system":
+        return "system prompt"
+    if slot == "tools":
+        return "tool schema"
+    if role:
+        return role
+    return "context"
+
+
+def build_snapshot(
+    usage: dict,
+    raw: dict,
+    context: list[dict],
+    session: dict | None = None,
+) -> SnapshotBundle:
+    usage = _dict(usage)
+    raw = _dict(raw)
+    context = context if isinstance(context, list) else []
+    raw_parts = raw.get("parts")
+    parts = raw_parts if isinstance(raw_parts, list) else []
+    steps_raw = usage.get("steps")
+    steps = (
+        [step for step in steps_raw if isinstance(step, dict)]
+        if isinstance(steps_raw, list)
+        else []
+    )
+    prompt = _dict(usage.get("prompt"))
+    messages_by_id = {
+        message["id"]: message
+        for message in context
+        if isinstance(message, dict) and isinstance(message.get("id"), str)
+    }
+
+    window = _window(usage)
+    measured = window["measured"]
+
+    estimated = {group.id: 0 for group in GROUPS}
+    buckets = usage.get("buckets")
+    if isinstance(buckets, list):
+        for bucket in buckets:
+            if not isinstance(bucket, dict):
+                continue
+            group_id = group_for_bucket(bucket.get("id"))
+            estimated[group_id] += max(0, _int(bucket.get("tokens")))
+
+    group_ids = [group.id for group in GROUPS]
+    allocated = allocate(measured, [estimated[group_id] for group_id in group_ids])
+    group_tokens = dict(zip(group_ids, allocated))
+    groups: list[dict] = []
+    for group in GROUPS:
+        tokens = group_tokens[group.id]
+        if tokens > 0:
+            groups.append(
+                {
+                    "id": group.id,
+                    "label": group.label,
+                    "color": group.color,
+                    "tokens": tokens,
+                    "estimatedTokens": estimated[group.id],
+                }
+            )
+
+    timeline = build_timeline(steps, parts, context)
+    pending_set = set(timeline.pending_parts)
+    arrival: dict[int, str] = {index: "pending" for index in timeline.pending_parts}
+    for request_key, indices in timeline.request_parts.items():
+        for index in indices:
+            arrival[index] = request_key
+
+    item_group: dict[int, str] = {}
+    raw_tokens: dict[int, int] = {}
+    for index, part in enumerate(parts):
+        part = part if isinstance(part, dict) else {}
+        item_group[index] = group_for_bucket(part.get("category"))
+        raw_tokens[index] = max(0, _int(part.get("tokens")))
+
+    group_weights: dict[str, list[int]] = {group.id: [] for group in GROUPS}
+    group_indices: dict[str, list[int]] = {group.id: [] for group in GROUPS}
+    for index in range(len(parts)):
+        if index in pending_set:
+            continue
+        group_id = item_group[index]
+        group_weights[group_id].append(raw_tokens[index])
+        group_indices[group_id].append(index)
+    group_item_tokens: dict[int, int] = {}
+    for group in GROUPS:
+        indices = group_indices[group.id]
+        values = allocate(group_tokens[group.id], group_weights[group.id])
+        for index, value in zip(indices, values):
+            group_item_tokens[index] = value
+
+    event_item_tokens: dict[int, int] = {}
+    for request in timeline.requests:
+        indices = timeline.request_parts.get(request["key"], [])
+        if request["added"] <= 0 or not indices:
+            continue
+        values = allocate(request["added"], [raw_tokens[index] for index in indices])
+        for index, value in zip(indices, values):
+            event_item_tokens[index] = value
+    if timeline.pending_parts:
+        values = allocate(
+            timeline.pending_tokens,
+            [raw_tokens[index] for index in timeline.pending_parts],
+        )
+        for index, value in zip(timeline.pending_parts, values):
+            event_item_tokens[index] = value
+
+    items: dict[str, dict] = {}
+    contents: dict[str, dict] = {}
+    for index, part in enumerate(parts):
+        part = part if isinstance(part, dict) else {}
+        key = f"p{index}"
+        title = part.get("title")
+        text = extract_part_text(part, prompt, messages_by_id)
+        arrival_key = arrival.get(index, "pending")
+        items[key] = {
+            "key": key,
+            "groupId": item_group[index],
+            "name": str(title) if title not in (None, "") else "(untitled)",
+            "subtitle": _subtitle(part),
+            "tokens": group_item_tokens.get(index, 0),
+            "eventTokens": event_item_tokens.get(index, 0),
+            "arrival": arrival_key,
+            "preview": make_preview(text),
+            "hasContent": text is not None,
+        }
+        if text is not None:
+            capped, truncated = cap_content(text)
+            contents[key] = {"text": capped, "truncated": truncated}
+
+    group_items: dict[str, list[str]] = {group.id: [] for group in GROUPS}
+    for index in range(len(parts)):
+        key = f"p{index}"
+        if items[key]["arrival"] == "pending":
+            continue
+        group_items[item_group[index]].append(key)
+    for group_id in group_items:
+        group_items[group_id].sort(key=lambda key: (-items[key]["tokens"], key))
+
+    request_items: dict[str, list[str]] = {}
+    for request in timeline.requests:
+        key = request["key"]
+        if request["added"] <= 0:
+            request_items[key] = []
+            continue
+        request_keys = [f"p{index}" for index in timeline.request_parts.get(key, [])]
+        request_keys.sort(key=lambda item_key: (-items[item_key]["eventTokens"], item_key))
+        request_items[key] = request_keys
+
+    pending: dict | None = None
+    if timeline.pending_parts:
+        pending_keys = [f"p{index}" for index in timeline.pending_parts]
+        pending_keys.sort(
+            key=lambda item_key: (-items[item_key]["eventTokens"], item_key)
+        )
+        pending = {"tokens": timeline.pending_tokens, "items": pending_keys}
+
+    default_session = {
+        "id": str(usage.get("sessionID") or raw.get("sessionID") or ""),
+        "title": "(untitled)",
+        "directory": "",
+        "updated": 0,
+    }
+    if isinstance(session, dict):
+        default_session.update(session)
+
+    through_seq = raw.get("throughSeq")
+    if through_seq is None:
+        through_seq = usage.get("throughSeq")
+
+    snapshot = {
+        "session": default_session,
+        "window": window,
+        "flags": {
+            "compacted": bool(usage.get("compacted")),
+            "compactionCount": _int(usage.get("compactionCount")),
+            "throughSeq": _int(through_seq),
+            "promptSource": "estimated" if window["estimated"] else "live",
+        },
+        "groups": groups,
+        "groupItems": group_items,
+        "timeline": {
+            "positiveTotal": timeline.positive_total,
+            "hasReductions": any(request["added"] == 0 for request in timeline.requests),
+        },
+        "requests": timeline.requests,
+        "requestItems": request_items,
+        "pending": pending,
+        "items": items,
+    }
+    return SnapshotBundle(snapshot=snapshot, contents=contents)

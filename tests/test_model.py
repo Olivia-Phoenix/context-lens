@@ -1,0 +1,205 @@
+from context_lens.model import SnapshotBundle, allocate, build_snapshot, normalize_session
+
+
+def test_allocate_is_exact_largest_remainder():
+    assert allocate(100, [1, 1, 1]) == [34, 33, 33]
+    assert allocate(10, [0, 0]) == [0, 0]
+    assert allocate(7, []) == []
+    assert sum(allocate(1000, [1] * 500)) == 1000
+
+
+def test_sample_snapshot_scales_groups_items_requests_and_pending(sample_data):
+    usage, raw, context = sample_data
+    bundle = build_snapshot(usage, raw, context)
+    assert isinstance(bundle, SnapshotBundle)
+    s = bundle.snapshot
+    w = s["window"]
+    assert (w["measured"], w["estimated"], w["limit"], w["trigger"], w["reserve"]) == (
+        100,
+        False,
+        1000,
+        850,
+        150,
+    )
+    assert (w["usedTokens"], w["headroomTokens"], w["reserveTokens"]) == (100, 750, 150)
+    assert (
+        w["usedPct"],
+        w["headroomPct"],
+        w["reservePct"],
+        w["triggerPct"],
+        w["freeUntilCompaction"],
+    ) == (10.0, 75.0, 15.0, 85.0, 750)
+    assert {g["id"]: g["tokens"] for g in s["groups"]} == {
+        "tools": 50,
+        "system": 10,
+        "chat": 30,
+        "other": 10,
+    }
+    assert sum(g["tokens"] for g in s["groups"]) == 100
+    assert [r["key"] for r in s["requests"]] == ["10:a1", "20:a2"]
+    assert s["timeline"] == {"positiveTotal": 100, "hasReductions": False}
+    p = s["items"]
+    assert (
+        p["p0"]["groupId"],
+        p["p0"]["arrival"],
+        p["p0"]["tokens"],
+        p["p0"]["eventTokens"],
+    ) == ("system", "10:a1", 10, 20)
+    assert (p["p1"]["tokens"], p["p1"]["eventTokens"]) == (30, 20)
+    assert (p["p2"]["tokens"], p["p2"]["eventTokens"]) == (50, 60)
+    assert (p["p3"]["arrival"], p["p3"]["tokens"], p["p3"]["eventTokens"]) == (
+        "pending",
+        0,
+        5,
+    )
+    assert p["p0"]["preview"] == "BASE" and p["p0"]["hasContent"] is True
+    assert "webfetch" in p["p2"]["preview"] and "RESULT" in p["p2"]["preview"]
+    assert s["groupItems"] == {
+        "tools": ["p2"],
+        "instructions": [],
+        "skills": [],
+        "system": ["p0"],
+        "chat": ["p1"],
+        "compaction": [],
+        "other": [],
+    }
+    assert s["requestItems"] == {"10:a1": ["p0", "p1"], "20:a2": ["p2"]}
+    assert s["pending"] == {"tokens": 5, "items": ["p3"]}
+    assert set(bundle.contents) == {"p0", "p1", "p2", "p3"}
+    assert (
+        bundle.contents["p1"]["text"] == "Hello"
+        and bundle.contents["p2"]["truncated"] is False
+    )
+
+
+def test_estimated_fallback_and_window_edges(sample_data):
+    usage, raw, context = sample_data
+    usage["window"] = {
+        "measured": 0,
+        "limit": 80,
+        "compactionTrigger": 70,
+        "reserve": 30,
+    }
+    usage["estimatedTotal"] = 90
+    s = build_snapshot(usage, raw, context).snapshot
+    assert (
+        s["window"]["measured"],
+        s["window"]["estimated"],
+        s["flags"]["promptSource"],
+    ) == (90, True, "estimated")
+    assert (
+        s["window"]["usedTokens"],
+        s["window"]["headroomTokens"],
+        s["window"]["reserveTokens"],
+    ) == (80, 0, 0)
+    assert (s["window"]["usedPct"], s["window"]["freeUntilCompaction"]) == (100.0, 0)
+    usage["window"] = {"measured": 50, "limit": 0}
+    w = build_snapshot(usage, raw, context).snapshot["window"]
+    assert (
+        w["usedTokens"],
+        w["usedPct"],
+        w["triggerPct"],
+        w["freeUntilCompaction"],
+    ) == (50, 0.0, None, None)
+
+
+def test_reduction_has_no_items_and_fully_attributed_session_has_no_pending(sample_data):
+    usage, raw, context = sample_data
+    usage["steps"] = [
+        {
+            "seq": 1,
+            "messageID": "a1",
+            "prompt": 10,
+            "delta": 10,
+            "primary": "chat",
+            "label": "first",
+        },
+        {
+            "seq": 2,
+            "messageID": "a2",
+            "prompt": 5,
+            "delta": -5,
+            "primary": "compaction",
+            "label": "pruned",
+        },
+    ]
+    raw["parts"] = [
+        raw["parts"][0],
+        {
+            **raw["parts"][2],
+            "ref": {
+                "kind": "part",
+                "messageID": "a1",
+                "partID": "call_1",
+                "toolName": "webfetch",
+            },
+        },
+    ]
+    context[:] = [{"id": "a1"}, {"id": "a2", "type": "assistant", "content": []}]
+    s = build_snapshot(usage, raw, context).snapshot
+    assert (
+        s["timeline"]["hasReductions"] is True and s["timeline"]["positiveTotal"] == 10
+    )
+    assert s["pending"] is None and s["requestItems"]["2:a2"] == []
+    assert s["items"]["p1"]["arrival"] == "2:a2" and s["items"]["p1"]["eventTokens"] == 0
+
+
+def test_large_content_is_capped_and_preview_is_short(sample_data):
+    usage, raw, context = sample_data
+    context[0]["text"] = "<b>" + "x" * 300000
+    bundle = build_snapshot(usage, raw, context)
+    assert len(bundle.snapshot["items"]["p1"]["preview"]) == 600
+    assert (
+        len(bundle.contents["p1"]["text"]) == 262144
+        and bundle.contents["p1"]["truncated"] is True
+    )
+    assert bundle.contents["p1"]["text"].startswith("<b>xxx")
+
+
+def test_many_raw_parts_keep_totals_exact(sample_data):
+    usage, raw, context = sample_data
+    usage["steps"] = [
+        {
+            "seq": 1,
+            "messageID": "a1",
+            "prompt": 600,
+            "delta": 600,
+            "primary": "cm_catalog",
+            "label": "bulk",
+        }
+    ]
+    usage["buckets"] = [{"id": "cm_catalog", "tokens": 600}]
+    usage["window"]["measured"] = 600
+    context[:] = [{"id": "a1", "type": "assistant", "content": []}]
+    raw["parts"] = [
+        {
+            "index": i,
+            "slot": "system",
+            "role": "system",
+            "category": "cm_catalog",
+            "title": f"p{i}",
+            "tokens": 1,
+            "ref": {"kind": "system"},
+        }
+        for i in range(600)
+    ]
+    s = build_snapshot(usage, raw, context).snapshot
+    assert len(s["items"]) == 600
+    assert sum(item["tokens"] for item in s["items"].values()) == 600
+    assert sum(item["eventTokens"] for item in s["items"].values()) == 600
+    assert len(s["groupItems"]["system"]) == 600
+
+
+def test_normalize_session():
+    raw = {
+        "id": "ses_a",
+        "title": "",
+        "location": {"directory": "D:\\work"},
+        "time": {"updated": 42},
+    }
+    assert normalize_session(raw) == {
+        "id": "ses_a",
+        "title": "(untitled)",
+        "directory": "D:\\work",
+        "updated": 42,
+    }
