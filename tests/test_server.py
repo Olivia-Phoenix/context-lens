@@ -1,0 +1,195 @@
+import copy
+import json
+import threading
+import urllib.error
+import urllib.request
+
+import pytest
+
+from context_lens.opencode import OpenCodeError
+from context_lens.server import LensService, create_server
+
+
+class FakeClient:
+    def __init__(self, sample_data):
+        self.usage, self.raw, self.context = sample_data
+        self.calls = []
+        self.fail = None
+        self.list_sessions_data = [
+            {
+                "id": "ses_old",
+                "title": "Old",
+                "location": {"directory": "D:\\work"},
+                "time": {"updated": 10},
+            },
+            {
+                "id": "ses_x",
+                "title": "Sample",
+                "location": {"directory": "D:\\work"},
+                "time": {"updated": 30},
+            },
+            {
+                "id": "ses_other",
+                "title": "Other",
+                "location": {"directory": "D:\\other"},
+                "time": {"updated": 20},
+            },
+        ]
+
+    def _check(self):
+        if self.fail is not None:
+            raise self.fail
+
+    def list_sessions(self, limit=20):
+        self.calls.append(("list_sessions", limit))
+        self._check()
+        return copy.deepcopy(self.list_sessions_data)
+
+    def session_usage(self, session_id):
+        self.calls.append(("session_usage", session_id))
+        self._check()
+        return copy.deepcopy(self.usage)
+
+    def session_raw(self, session_id):
+        self.calls.append(("session_raw", session_id))
+        self._check()
+        return copy.deepcopy(self.raw)
+
+    def session_context(self, session_id):
+        self.calls.append(("session_context", session_id))
+        self._check()
+        return copy.deepcopy(self.context)
+
+
+def get_json(url, method="GET"):
+    request = urllib.request.Request(url, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            body = response.read().decode("utf-8")
+            return (
+                response.status,
+                dict(response.headers),
+                json.loads(body) if body else None,
+            )
+    except urllib.error.HTTPError as error:
+        body = error.read().decode("utf-8")
+        try:
+            parsed = json.loads(body) if body else None
+        except json.JSONDecodeError:
+            parsed = body
+        return error.code, dict(error.headers), parsed
+
+
+@pytest.fixture
+def live_server(sample_data):
+    fake = FakeClient(sample_data)
+    now = [100.0]
+    service = LensService(
+        fake, default_session="ses_x", cache_ttl=1.0, clock=lambda: now[0]
+    )
+    httpd = create_server(service, port=0)
+    thread = threading.Thread(
+        target=httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True
+    )
+    thread.start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        yield base, fake, now, service
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        thread.join(timeout=5)
+
+
+def test_sessions_and_snapshot_endpoints(live_server):
+    base, fake, now, _ = live_server
+    status, _, body = get_json(base + "/api/sessions")
+    assert status == 200
+    assert body["data"]["defaultSession"] == "ses_x"
+    assert [s["id"] for s in body["data"]["sessions"]] == [
+        "ses_x",
+        "ses_other",
+        "ses_old",
+    ]
+    assert body["data"]["sessions"][0] == {
+        "id": "ses_x",
+        "title": "Sample",
+        "directory": "D:\\work",
+        "updated": 30,
+    }
+
+    status, _, body = get_json(base + "/api/sessions/ses_x/snapshot")
+    assert status == 200
+    snapshot = body["data"]
+    assert snapshot["window"]["measured"] == 100
+    assert snapshot["window"]["limit"] == 1000
+    assert [g["id"] for g in snapshot["groups"]] == [
+        "tools",
+        "system",
+        "chat",
+        "other",
+    ]
+    assert [r["key"] for r in snapshot["requests"]] == ["10:a1", "20:a2"]
+    assert snapshot["session"]["id"] == "ses_x"
+    calls_after_snapshot = len(fake.calls)
+    assert [call[0] for call in fake.calls[-3:]] == [
+        "session_usage",
+        "session_raw",
+        "session_context",
+    ]
+
+    status, _, _ = get_json(base + "/api/sessions/ses_x/snapshot")
+    assert status == 200
+    assert len(fake.calls) == calls_after_snapshot
+
+    now[0] += 1.1
+    status, _, _ = get_json(base + "/api/sessions/ses_x/snapshot")
+    assert status == 200
+    assert len(fake.calls) == calls_after_snapshot + 3
+
+
+def test_content_endpoint_and_unknown_item(live_server):
+    base, _, _, _ = live_server
+    status, _, body = get_json(base + "/api/sessions/ses_x/items/p2/content")
+    assert status == 200
+    data = body["data"]
+    assert data["key"] == "p2"
+    assert "RESULT" in data["text"] and data["truncated"] is False
+
+    for key in ("p999", "not-a-key"):
+        status, headers, body = get_json(
+            base + f"/api/sessions/ses_x/items/{key}/content"
+        )
+        assert status == 404 and "error" in body
+        assert headers["Content-Type"].startswith("application/json")
+
+
+def test_invalid_session_and_methods(live_server):
+    base, _, _, _ = live_server
+    for session_id in ("ses_bad-id", "not-a-session"):
+        status, _, body = get_json(base + f"/api/sessions/{session_id}/snapshot")
+        assert status == 400 and "error" in body
+
+    status, _, _ = get_json(base + "/api/sessions/ses_x/snapshot", method="POST")
+    assert status == 405
+    status, _, _ = get_json(base + "/api/nope")
+    assert status == 404
+    status, _, body = get_json(base + "/api/health")
+    assert status == 200 and body["data"] == {"ok": True}
+
+
+def test_upstream_error_becomes_json_502(live_server):
+    base, fake, _, _ = live_server
+    fake.fail = OpenCodeError("boom")
+    status, headers, body = get_json(base + "/api/sessions/ses_x/snapshot")
+    assert status == 502
+    assert body["error"]["message"] == "boom"
+    assert headers["Content-Type"].startswith("application/json")
+
+
+def test_static_missing_returns_404_json(live_server):
+    base, _, _, _ = live_server
+    status, headers, body = get_json(base + "/")
+    assert status == 404
+    assert "error" in body
+    assert headers["Content-Type"].startswith("application/json")
