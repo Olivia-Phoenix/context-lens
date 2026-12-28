@@ -11,6 +11,7 @@
     timelineZoom: 1,
     timelineDrag: null,
     suppressTimelineClick: false,
+    renderedTimelineKey: null,
     sessions: [],
     defaultSession: null,
     sessionId: null,
@@ -306,6 +307,7 @@
     state.timelineZoom = 1;
     state.timelineDrag = null;
     state.suppressTimelineClick = false;
+    state.renderedTimelineKey = null;
     state.sessionsFailed = false;
 
     const select = byId("session-select");
@@ -747,7 +749,7 @@
     }
   }
 
-  function renderTimelineLine() {
+  function renderTimelineLine(previousTimeline) {
     const bar = byId("used-bar");
     const pending = byId("pending-strip");
     const requestSelect = byId("request-select");
@@ -801,6 +803,7 @@
     if (!requests.length) {
       bar.append(el("div", "line-empty", "No model requests yet."));
       renderRequestSummary(null);
+      state.renderedTimelineKey = null;
       return;
     }
 
@@ -874,7 +877,19 @@
       }
     }
 
-    ensureTimelineSelectionVisible();
+    const previousKey = previousTimeline ? previousTimeline.key : null;
+    const reveal = Logic.shouldRevealSelection(previousKey, effective);
+    if (reveal) {
+      ensureTimelineSelectionVisible();
+    } else {
+      const maxScroll = Math.max(0, track.scrollWidth - bar.clientWidth);
+      bar.scrollLeft = Math.min(
+        maxScroll,
+        Math.max(0, previousTimeline ? previousTimeline.scrollLeft : 0)
+      );
+    }
+    state.renderedTimelineKey = effective;
+
     clear(pending);
     if (pendingOk) {
       const pendingData = currentPending();
@@ -915,6 +930,10 @@
     const jumpLatest = byId("jump-latest");
     const summary = byId("request-summary");
     const note = byId("mode-note");
+    const previousTimeline =
+      state.mode === "timeline" && byId("timeline-track")
+        ? { scrollLeft: bar.scrollLeft, key: state.renderedTimelineKey }
+        : null;
     clear(bar);
     clear(tiles);
     clear(pending);
@@ -923,8 +942,11 @@
     jumpLatest.hidden = true;
     summary.hidden = true;
     byId("timeline-controls").hidden = true;
-    bar.classList.remove("timeline-viewport", "dragging");
-    state.timelineDrag = null;
+    if (state.mode === "groups" || !state.snapshot) {
+      bar.classList.remove("timeline-viewport", "dragging");
+      state.timelineDrag = null;
+      state.renderedTimelineKey = null;
+    }
     setModeButtons();
 
     if (!state.snapshot) {
@@ -934,7 +956,7 @@
 
     if (state.mode !== "groups") {
       tiles.hidden = true;
-      renderTimelineLine();
+      renderTimelineLine(previousTimeline);
       return;
     }
 
@@ -1612,7 +1634,12 @@
       }
     } else if (event.shiftKey) {
       event.preventDefault();
-      viewport.scrollLeft += event.deltaY || event.deltaX;
+      viewport.scrollLeft += Logic.panPixels(
+        event.deltaY,
+        event.deltaX,
+        event.deltaMode,
+        viewport.clientWidth
+      );
     }
   }
 

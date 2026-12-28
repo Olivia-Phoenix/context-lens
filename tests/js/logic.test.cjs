@@ -96,3 +96,20 @@ test("navigation direction and adjacentKey do not wrap", () => {
   assert.equal(logic.adjacentKey([], "a", 1), null);
   assert.equal(logic.adjacentKey(["only"], "only", 1), "only");
 });
+
+test("panPixels normalises wheel delta modes", () => {
+  assert.equal(logic.panPixels(120, 0, 0, 800), 120);
+  assert.equal(logic.panPixels(3, 0, 1, 800), 96);
+  assert.equal(logic.panPixels(1, 0, 2, 800), 800);
+  assert.equal(logic.panPixels(0, 40, 0, 800), 40);
+  assert.equal(logic.panPixels(-3, 0, 1, 800), -96);
+  assert.equal(logic.panPixels(NaN, 0, 0, 800), 0);
+});
+
+test("shouldRevealSelection only when the effective item changes", () => {
+  assert.equal(logic.shouldRevealSelection(null, "a"), true);
+  assert.equal(logic.shouldRevealSelection("a", "b"), true);
+  assert.equal(logic.shouldRevealSelection("a", "a"), false);
+  assert.equal(logic.shouldRevealSelection("pending", "pending"), false);
+  assert.equal(logic.shouldRevealSelection("a", null), true);
+});

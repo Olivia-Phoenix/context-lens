@@ -208,7 +208,7 @@ h1 { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: -.02em; font
 .used-bar.timeline-viewport::-webkit-scrollbar { height: 9px; }
 .used-bar.timeline-viewport::-webkit-scrollbar-track { background: #171b22; }
 .used-bar.timeline-viewport::-webkit-scrollbar-thumb { background: #465163; border-radius: 9px; border: 2px solid #171b22; }
-.timeline-track { position: relative; height: 100%; min-width: 100%; }
+.timeline-track { position: relative; height: 100%; min-width: 100%; overflow: hidden; }
 .timeline-track .bar-seg, .timeline-track .bar-marker { bottom: 0; }
 .line-empty { display: flex; align-items: center; height: 100%; padding: 0 12px; color: var(--dim); font-size: 12px; }
 .bar-seg {

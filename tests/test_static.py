@@ -98,6 +98,13 @@ def test_timeline_zoom_hooks_and_wiring_exist():
         assert name in js, name
 
 
+def test_timeline_track_clips_overflow_at_its_edge():
+    css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
+    start = css.index(".timeline-track {")
+    block = css[start : css.index("}", start)]
+    assert "overflow: hidden" in block
+
+
 def test_timeline_keyboard_navigation_wiring_exists():
     js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
     for name in (

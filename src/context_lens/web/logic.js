@@ -95,6 +95,21 @@
     return keys[next];
   }
 
+  function panPixels(deltaY, deltaX, deltaMode, viewportWidth) {
+    const y = finite(deltaY, 0);
+    const x = finite(deltaX, 0);
+    const raw = y !== 0 ? y : x;
+    if (!raw) return 0;
+    const mode = finite(deltaMode, 0);
+    const width = Math.max(0, finite(viewportWidth, 0));
+    const scale = mode === 1 ? 32 : mode === 2 ? width : 1;
+    return raw * scale;
+  }
+
+  function shouldRevealSelection(previousKey, currentKey) {
+    return previousKey !== currentKey || currentKey === null;
+  }
+
   return {
     contentCacheKey: contentCacheKey,
     timelineLayout: timelineLayout,
@@ -106,5 +121,7 @@
     anchoredScroll: anchoredScroll,
     navDirection: navDirection,
     adjacentKey: adjacentKey,
+    panPixels: panPixels,
+    shouldRevealSelection: shouldRevealSelection,
   };
 });
