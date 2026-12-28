@@ -1555,6 +1555,47 @@
     }
   }
 
+  function timelineNavKeys() {
+    const keys = requestList().map((request) => request.key);
+    if (pendingAvailable()) keys.push("pending");
+    return keys;
+  }
+
+  function isEditableTarget(target) {
+    if (!target || typeof target.closest !== "function") return false;
+    if (target.closest("input, textarea, select, option")) return true;
+    return Boolean(target.isContentEditable);
+  }
+
+  function handleTimelineKeydown(event) {
+    if (state.mode !== "timeline" || !state.snapshot) return;
+    if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) {
+      return;
+    }
+    const dialog = byId("content-dialog");
+    if (dialog && dialog.open) return;
+    if (isEditableTarget(event.target)) return;
+    const direction = Logic.navDirection(event.key, event.code);
+    if (!direction) return;
+    const keys = timelineNavKeys();
+    if (!keys.length) return;
+    event.preventDefault();
+    const current = effectiveRequestKey();
+    const nextKey = Logic.adjacentKey(keys, current, direction);
+    if (!nextKey || nextKey === current) return;
+    selectRequest(nextKey);
+    ensureTimelineSelectionVisible();
+    const track = byId("timeline-track");
+    const selected = track ? track.querySelector(".selected") : null;
+    if (selected && typeof selected.focus === "function") {
+      try {
+        selected.focus({ preventScroll: true });
+      } catch (error) {
+        selected.focus();
+      }
+    }
+  }
+
   function onTimelineWheel(event) {
     if (state.mode !== "timeline") return;
     const viewport = byId("used-bar");
@@ -1666,6 +1707,7 @@
     usedBar.addEventListener("pointermove", onTimelinePointerMove);
     usedBar.addEventListener("pointerup", onTimelinePointerEnd);
     usedBar.addEventListener("pointercancel", onTimelinePointerEnd);
+    document.addEventListener("keydown", handleTimelineKeydown);
     byId("timeline-zoom-out").addEventListener("click", () => {
       zoomTimeline(Logic.nextZoom(state.timelineZoom, 1 / 1.5), {
         mode: "selected",

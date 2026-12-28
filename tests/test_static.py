@@ -96,3 +96,15 @@ def test_timeline_zoom_hooks_and_wiring_exist():
         "shiftKey",
     ):
         assert name in js, name
+
+
+def test_timeline_keyboard_navigation_wiring_exists():
+    js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    for name in (
+        "navDirection",
+        "adjacentKey",
+        "timelineNavKeys",
+        "handleTimelineKeydown",
+        'addEventListener("keydown"',
+    ):
+        assert name in js, name
