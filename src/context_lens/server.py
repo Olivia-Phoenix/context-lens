@@ -206,19 +206,29 @@ class LensHandler(BaseHTTPRequestHandler):
 
         raise NotFound("Not found.")
 
+    def _safe_error(self, status: int, code: str, message: str) -> None:
+        try:
+            self._send_error(status, code, message)
+        except (ConnectionError, OSError):
+            return
+
     def do_GET(self) -> None:
         try:
             self._route_get()
-        except BadRequest as exc:
-            self._send_error(400, "bad_request", str(exc) or "Bad request.")
-        except NotFound as exc:
-            self._send_error(404, "not_found", str(exc) or "Not found.")
-        except OpenCodeError as exc:
-            self._send_error(502, "opencode_error", str(exc) or "OpenCode request failed.")
-        except (BrokenPipeError, ConnectionResetError):
+        except ConnectionError:
+            # The browser navigated away or aborted a poll while the body was
+            # being written. There is nobody left to send an error to.
             return
+        except BadRequest as exc:
+            self._safe_error(400, "bad_request", str(exc) or "Bad request.")
+        except NotFound as exc:
+            self._safe_error(404, "not_found", str(exc) or "Not found.")
+        except OpenCodeError as exc:
+            self._safe_error(
+                502, "opencode_error", str(exc) or "OpenCode request failed."
+            )
         except Exception:
-            self._send_error(500, "internal_error", "Unexpected Context Lens error.")
+            self._safe_error(500, "internal_error", "Unexpected Context Lens error.")
 
     def _method_not_allowed(self) -> None:
         self._send_error(

@@ -7,7 +7,7 @@ import urllib.request
 import pytest
 
 from context_lens.opencode import OpenCodeError
-from context_lens.server import LensService, create_server
+from context_lens.server import LensHandler, LensService, create_server
 
 
 class FakeClient:
@@ -185,6 +185,28 @@ def test_upstream_error_becomes_json_502(live_server):
     assert status == 502
     assert body["error"]["message"] == "boom"
     assert headers["Content-Type"].startswith("application/json")
+
+
+def test_client_disconnect_during_get_is_swallowed_without_error_response():
+    handler = object.__new__(LensHandler)
+    handler._route_get = lambda: (_ for _ in ()).throw(
+        ConnectionAbortedError("closed")
+    )
+    calls = []
+    handler._send_error = lambda *args: calls.append(args)
+    LensHandler.do_GET(handler)
+    assert calls == []
+
+
+def test_disconnect_while_sending_error_is_swallowed():
+    handler = object.__new__(LensHandler)
+    handler._route_get = lambda: (_ for _ in ()).throw(OpenCodeError("boom"))
+
+    def fail(*args):
+        raise ConnectionAbortedError("closed")
+
+    handler._send_error = fail
+    LensHandler.do_GET(handler)
 
 
 def test_static_assets_served_with_security_headers(live_server):
