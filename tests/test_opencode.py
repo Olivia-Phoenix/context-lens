@@ -39,11 +39,25 @@ def test_endpoint_paths_and_session_id_validation():
     client = OpenCodeClient(runner=runner)
     client.session_usage("ses_abc123")
     client.session_raw("ses_abc123")
-    assert runner.calls[0][0][-1] == "/api/experimental/session/ses_abc123/context/usage?topItems=50&includeText=true"
+    assert runner.calls[0][0][-1] == "/api/experimental/session/ses_abc123/context/usage?includeText=true"
     assert runner.calls[1][0][-1] == "/api/experimental/session/ses_abc123/context/raw"
     assert is_valid_session_id("ses_abc123") and not is_valid_session_id("ses_abc-123")
     with pytest.raises(ValueError):
         client.session_raw("../etc")
+
+
+def test_binary_is_resolved_through_path_shims(monkeypatch):
+    import context_lens.opencode as opencode_module
+
+    monkeypatch.setattr(
+        opencode_module.shutil,
+        "which",
+        lambda name: r"C:\tools\opencode.CMD" if name == "opencode" else None,
+    )
+    runner = FakeRunner(stdout='{"data":{}}')
+    client = OpenCodeClient(runner=runner)
+    client.get("/api/health")
+    assert runner.calls[0][0] == [r"C:\tools\opencode.CMD", "api", "get", "/api/health"]
 
 
 def test_failures_raise_typed_errors():

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 from typing import Any, Callable
 
@@ -40,7 +41,10 @@ class OpenCodeClient:
         timeout: float = 30.0,
         runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
     ) -> None:
-        self.binary = binary
+        # Windows finds console scripts such as ``opencode.cmd`` only through
+        # PATH/PATHEXT; giving subprocess the resolved path makes the shim work
+        # without a shell.
+        self.binary = shutil.which(binary) or binary
         self.timeout = timeout
         self.runner = runner
 
@@ -99,7 +103,7 @@ class OpenCodeClient:
     def session_usage(self, session_id: str) -> dict:
         sid = self._session_id(session_id)
         data = self.get(
-            f"/api/experimental/session/{sid}/context/usage?topItems=50&includeText=true"
+            f"/api/experimental/session/{sid}/context/usage?includeText=true"
         )
         if not isinstance(data, dict):
             raise OpenCodeProtocolError(
