@@ -46,3 +46,53 @@ test("timelineLayout places positive bands in order and markers without advancin
   );
   assert.deepEqual(logic.timelineLayout({ timeline: { positiveTotal: 0 }, requests: [] }), []);
 });
+
+test("zoom limits, button factor and wheel factor", () => {
+  assert.equal(logic.Z_MIN, 1);
+  assert.equal(logic.Z_MAX, 16);
+  assert.equal(logic.clampZoom(0.5), 1);
+  assert.equal(logic.clampZoom(25), 16);
+  assert.equal(logic.clampZoom(2.344), 2.34);
+  assert.equal(logic.clampZoom(NaN), 1);
+  assert.equal(logic.nextZoom(1, 1.5), 1.5);
+  assert.equal(logic.nextZoom(3, 1 / 1.5), 2);
+  assert.equal(logic.nextZoom(1.5, 1 / 1.5), 1);
+  assert.equal(logic.nextZoom(12, 1.5), 16);
+  assert.equal(logic.nextZoom(16, 1.5), 16);
+  assert.equal(logic.nextZoom(1, 1 / 1.5), 1);
+  assert.equal(logic.wheelZoom(2, -100), 2.5);
+  assert.equal(logic.wheelZoom(2, 100), 1.6);
+  assert.equal(logic.wheelZoom(16, -100), 16);
+  assert.equal(logic.wheelZoom(1, 100), 1);
+  assert.equal(logic.wheelZoom(2, 0), 2);
+});
+
+test("anchoredScroll keeps the content under the pointer and clamps", () => {
+  assert.equal(logic.anchoredScroll(0, 400, 800, 800, 1600), 400);
+  assert.equal(logic.anchoredScroll(400, 600, 800, 1600, 3200), 1400);
+  assert.equal(logic.anchoredScroll(400, 600, 800, 1600, 800), 0);
+  assert.equal(logic.anchoredScroll(0, 900, 800, 800, 1600), 800);
+  assert.equal(logic.anchoredScroll(0, 0, 0, 800, 1600), 0);
+  assert.equal(logic.anchoredScroll(0, 400, 800, 0, 1600), 0);
+});
+
+test("navigation direction and adjacentKey do not wrap", () => {
+  assert.equal(logic.navDirection("ArrowLeft", ""), -1);
+  assert.equal(logic.navDirection("ArrowRight", ""), 1);
+  assert.equal(logic.navDirection("[", ""), -1);
+  assert.equal(logic.navDirection("]", ""), 1);
+  assert.equal(logic.navDirection("å", "BracketLeft"), -1);
+  assert.equal(logic.navDirection("å", "BracketRight"), 1);
+  assert.equal(logic.navDirection("a", "KeyA"), 0);
+  assert.equal(logic.navDirection("ArrowUp", ""), 0);
+
+  const keys = ["a", "b", "c"];
+  assert.equal(logic.adjacentKey(keys, "b", 1), "c");
+  assert.equal(logic.adjacentKey(keys, "b", -1), "a");
+  assert.equal(logic.adjacentKey(keys, "c", 1), "c");
+  assert.equal(logic.adjacentKey(keys, "a", -1), "a");
+  assert.equal(logic.adjacentKey(keys, "missing", 1), "a");
+  assert.equal(logic.adjacentKey(keys, "missing", -1), "c");
+  assert.equal(logic.adjacentKey([], "a", 1), null);
+  assert.equal(logic.adjacentKey(["only"], "only", 1), "only");
+});

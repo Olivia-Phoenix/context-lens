@@ -42,5 +42,69 @@
     return rows;
   }
 
-  return { contentCacheKey: contentCacheKey, timelineLayout: timelineLayout };
+  const Z_MIN = 1;
+  const Z_MAX = 16;
+
+  function finite(value, fallback) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function clampZoom(value) {
+    const n = finite(value, Z_MIN);
+    return Math.round(Math.min(Z_MAX, Math.max(Z_MIN, n)) * 100) / 100;
+  }
+
+  function nextZoom(current, factor) {
+    return clampZoom(finite(current, Z_MIN) * finite(factor, 1));
+  }
+
+  function wheelZoom(current, deltaY) {
+    const zoom = clampZoom(current);
+    const delta = finite(deltaY, 0);
+    if (delta < 0) return nextZoom(zoom, 1.25);
+    if (delta > 0) return nextZoom(zoom, 0.8);
+    return zoom;
+  }
+
+  function anchoredScroll(currentScrollLeft, anchorX, viewportWidth, oldWidth, newWidth) {
+    const vw = finite(viewportWidth, 0);
+    const oldW = finite(oldWidth, 0);
+    const newW = finite(newWidth, 0);
+    if (vw <= 0 || oldW <= 0 || newW <= 0) return 0;
+    const anchor = Math.min(vw, Math.max(0, finite(anchorX, vw / 2)));
+    const scroll = finite(currentScrollLeft, 0);
+    const pos = (scroll + anchor) / oldW;
+    const target = pos * newW - anchor;
+    const maxScroll = Math.max(0, newW - vw);
+    return Math.round(Math.min(maxScroll, Math.max(0, target)));
+  }
+
+  function navDirection(key, code) {
+    if (key === "ArrowLeft" || key === "[" || code === "BracketLeft") return -1;
+    if (key === "ArrowRight" || key === "]" || code === "BracketRight") return 1;
+    return 0;
+  }
+
+  function adjacentKey(keys, currentKey, direction) {
+    if (!Array.isArray(keys) || !keys.length) return null;
+    const step = direction < 0 ? -1 : 1;
+    const index = keys.indexOf(currentKey);
+    if (index === -1) return step > 0 ? keys[0] : keys[keys.length - 1];
+    const next = Math.min(keys.length - 1, Math.max(0, index + step));
+    return keys[next];
+  }
+
+  return {
+    contentCacheKey: contentCacheKey,
+    timelineLayout: timelineLayout,
+    Z_MIN: Z_MIN,
+    Z_MAX: Z_MAX,
+    clampZoom: clampZoom,
+    nextZoom: nextZoom,
+    wheelZoom: wheelZoom,
+    anchoredScroll: anchoredScroll,
+    navDirection: navDirection,
+    adjacentKey: adjacentKey,
+  };
 });
