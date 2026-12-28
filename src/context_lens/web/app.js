@@ -4,8 +4,10 @@
   const POLL_MS = 2000;
   const PAGE_ROWS = 100;
   const SESSION_RE = /^ses_[A-Za-z0-9]+$/;
+  const Logic = window.ContextLensLogic;
 
   const state = {
+    refreshing: false,
     sessions: [],
     defaultSession: null,
     sessionId: null,
@@ -218,33 +220,15 @@
   }
 
   function timelineLayout(snapshot) {
-    const requests =
-      snapshot && Array.isArray(snapshot.requests) ? snapshot.requests : [];
-    const total =
-      Number(snapshot && snapshot.timeline && snapshot.timeline.positiveTotal) || 0;
-    if (total <= 0) return [];
-    let offset = 0;
-    const rows = [];
-    for (const request of requests) {
-      const added = Math.max(0, Number(request.added) || 0);
-      if (added > 0) {
-        rows.push({
-          request,
-          leftPct: (offset / total) * 100,
-          widthPct: (added / total) * 100,
-          marker: false,
-        });
-        offset += added;
-      } else {
-        rows.push({
-          request,
-          leftPct: (offset / total) * 100,
-          widthPct: 0,
-          marker: true,
-        });
-      }
-    }
-    return rows;
+    return Logic.timelineLayout(snapshot);
+  }
+
+  function contentCacheKey(sessionId, itemKey, contentId) {
+    return Logic.contentCacheKey(sessionId, itemKey, contentId);
+  }
+
+  function itemCacheKey(item) {
+    return contentCacheKey(state.sessionId, item.key, item.contentId);
   }
 
   /* ---------------- sessions ---------------- */
@@ -294,7 +278,11 @@
 
   async function selectSession(id, options = {}) {
     if (!id) return;
-    if (state.controller) state.controller.abort();
+    if (state.controller) {
+      state.controller.abort();
+      state.controller = null;
+    }
+    state.refreshing = false;
     if (state.contentController) state.contentController.abort();
     state.contentController = null;
     state.sessionId = id;
@@ -374,9 +362,14 @@
 
   async function refreshSnapshot(manual) {
     if (!state.sessionId) return;
+    // Timer ticks never abort a snapshot that is still being fetched: a slow
+    // OpenCode service would otherwise be cancelled every two seconds and
+    // never get a chance to answer. A manual refresh may still restart it.
+    if (state.refreshing && !manual) return;
     if (state.controller) state.controller.abort();
     const controller = new AbortController();
     state.controller = controller;
+    state.refreshing = true;
     const sid = state.sessionId;
     try {
       const data = await apiGet(
@@ -396,11 +389,11 @@
       showError(
         error && error.message ? error.message : "Could not refresh the context snapshot."
       );
-      if (state.snapshot) {
-        state.stale = true;
-        renderAll();
-      } else {
-        renderAll();
+      renderAll();
+    } finally {
+      if (state.controller === controller) {
+        state.controller = null;
+        state.refreshing = false;
       }
     }
     void manual;
@@ -409,7 +402,12 @@
   function startPolling() {
     if (state.pollTimer) return;
     state.pollTimer = window.setInterval(() => {
-      if (!document.hidden && state.sessionId && !state.sessionsFailed) {
+      if (
+        !document.hidden &&
+        state.sessionId &&
+        !state.sessionsFailed &&
+        !state.refreshing
+      ) {
         refreshSnapshot(false);
       }
     }, POLL_MS);
@@ -593,7 +591,7 @@
         el(
           "span",
           "gt-pct",
-          fmtPct(((Number(group.tokens) || 0) / measured) * 100) + " of used"
+          "est. " + fmtPct(((Number(group.tokens) || 0) / measured) * 100) + " of used"
         )
       );
       tiles.append(button);
@@ -837,7 +835,8 @@
       return;
     }
 
-    note.textContent = "groups · click a layer to filter the inspector";
+    note.textContent =
+      "groups · click a layer to filter the inspector · token counts are estimates scaled to the measured prompt";
     renderGroupsLine();
   }
 
@@ -899,7 +898,7 @@
     const cached = state.contentCache.get(info.pkey);
     if (!cached) {
       preview.append(el("pre", "pv-content loading", "Loading content…"));
-      loadContent(info.item.key);
+      loadContent(info.item.key, info.item.contentId, info.pkey);
       return;
     }
     if (cached.error) {
@@ -928,12 +927,12 @@
     preview.append(actions);
   }
 
-  async function loadContent(itemKey) {
+  async function loadContent(itemKey, contentId, pkey) {
     const sid = state.sessionId;
     if (!sid || !itemKey) return;
-    const pkey = sid + ":" + itemKey;
-    if (state.contentCache.has(pkey)) {
-      if (state.previewKey === pkey) {
+    const cacheKey = pkey || contentCacheKey(sid, itemKey, contentId);
+    if (state.contentCache.has(cacheKey)) {
+      if (state.previewKey === cacheKey) {
         state.previewKey = null;
         renderPreview();
       }
@@ -953,33 +952,33 @@
         { signal: controller.signal }
       );
       if (state.sessionId !== sid || controller.signal.aborted) return;
-      state.contentCache.set(pkey, {
+      state.contentCache.set(cacheKey, {
         text: String(data.text === null || data.text === undefined ? "" : data.text),
         truncated: Boolean(data.truncated),
       });
     } catch (error) {
       if (error && error.name === "AbortError") return;
       if (state.sessionId !== sid) return;
-      state.contentCache.set(pkey, { error: true });
+      state.contentCache.set(cacheKey, { error: true });
     }
 
-    if (state.sessionId === sid && state.previewKey === pkey) {
+    if (state.sessionId === sid && state.previewKey === cacheKey) {
       state.previewKey = null;
       renderPreview();
     }
   }
 
   function openContentDialog() {
-    let key = null;
+    let item = null;
     if (state.mode === "groups") {
-      key = activeGroupItemKey();
+      item = itemByKey(activeGroupItemKey());
     } else {
       const requestKey = effectiveRequestKey();
       if (!requestKey || !requestList().length) return;
-      key = activeRequestItemKey(requestKey);
+      item = itemByKey(activeRequestItemKey(requestKey));
     }
-    if (!key) return;
-    const cached = state.contentCache.get(state.sessionId + ":" + key);
+    if (!item) return;
+    const cached = state.contentCache.get(itemCacheKey(item));
     if (!cached || cached.error) return;
     byId("content-dialog-text").textContent = cached.text;
     const dialog = byId("content-dialog");
@@ -1016,7 +1015,7 @@
     const head = el("div", "list-head");
     head.append(el("span", "", group.label));
     head.append(
-      el("span", "num", keys.length + " items · " + fmtTokens(group.tokens) + " tokens")
+      el("span", "num", keys.length + " items · " + fmtTokens(group.tokens) + " tokens (est.)")
     );
     list.append(head);
 
@@ -1102,7 +1101,11 @@
     if (requestKey === "pending") {
       head.append(el("span", "", "Pending next request"));
       head.append(
-        el("span", "num", "≈" + fmtTokens(pending ? pending.tokens : 0) + " tokens")
+        el(
+          "span",
+          "num",
+          "≈" + fmtTokens(pending ? pending.tokens : 0) + " tokens (estimated)"
+        )
       );
     } else if (request) {
       head.append(el("span", "", "Request seq " + request.seq));
@@ -1110,7 +1113,7 @@
       const value =
         delta < 0
           ? "−" + fmtTokens(Math.abs(delta)) + " tokens"
-          : "+" + fmtTokens(Number(request.added) || 0) + " tokens";
+          : "+" + fmtTokens(Number(request.added) || 0) + " tokens (est. shares)";
       head.append(el("span", "num", value));
     }
     list.append(head);
@@ -1204,7 +1207,7 @@
         }
         return;
       }
-      const pkey = state.sessionId + ":" + item.key;
+      const pkey = itemCacheKey(item);
       if (state.previewKey === pkey && state.previewName === item.name) return;
       const request = requestByKey(requestKey);
       const pending = currentPending();
@@ -1225,8 +1228,8 @@
         shareText:
           fmtPct(share) +
           (requestKey === "pending"
-            ? " of the pending estimate"
-            : " of this request's addition"),
+            ? " est. share of the pending estimate"
+            : " est. share of this request's addition"),
       });
       return;
     }
@@ -1237,7 +1240,7 @@
       renderEmptyPreview(group ? "No items in this layer." : "No context groups yet.");
       return;
     }
-    const pkey = state.sessionId + ":" + item.key;
+    const pkey = itemCacheKey(item);
     if (state.previewKey === pkey && state.previewName === item.name) return;
     const measured = Number(state.snapshot.window && state.snapshot.window.measured) || 0;
     const share =
@@ -1248,7 +1251,7 @@
       color: group.color,
       groupLabel: group.label,
       tokens: item.tokens,
-      shareText: fmtPct(share) + " of used context",
+      shareText: fmtPct(share) + " est. share of used context",
     });
   }
 
@@ -1496,7 +1499,9 @@
       if (dialog.open) dialog.close();
     });
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && state.sessionId) refreshSnapshot(false);
+      if (!document.hidden && state.sessionId && !state.refreshing) {
+        refreshSnapshot(false);
+      }
     });
   }
 

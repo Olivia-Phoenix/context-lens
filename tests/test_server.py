@@ -1,6 +1,7 @@
 import copy
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -185,6 +186,43 @@ def test_upstream_error_becomes_json_502(live_server):
     assert status == 502
     assert body["error"]["message"] == "boom"
     assert headers["Content-Type"].startswith("application/json")
+
+
+def test_concurrent_snapshots_share_one_upstream_fetch(sample_data):
+    class BlockingClient(FakeClient):
+        def __init__(self, data):
+            super().__init__(data)
+            self.entered = threading.Event()
+            self.gate = threading.Event()
+
+        def session_usage(self, session_id):
+            self.calls.append(("session_usage", session_id))
+            self.entered.set()
+            self.gate.wait(5)
+            self._check()
+            return copy.deepcopy(self.usage)
+
+    fake = BlockingClient(sample_data)
+    service = LensService(fake, cache_ttl=100.0, clock=lambda: 100.0)
+    results = []
+
+    def call():
+        results.append(service.snapshot("ses_x"))
+
+    first = threading.Thread(target=call)
+    first.start()
+    assert fake.entered.wait(2)
+    second = threading.Thread(target=call)
+    second.start()
+    time.sleep(0.1)
+    usage_calls = [call for call in fake.calls if call[0] == "session_usage"]
+    assert len(usage_calls) == 1
+    fake.gate.set()
+    first.join(5)
+    second.join(5)
+    assert len(results) == 2
+    assert results[0]["window"]["measured"] == 100
+    assert len([call for call in fake.calls if call[0] == "session_usage"]) == 1
 
 
 def test_client_disconnect_during_get_is_swallowed_without_error_response():

@@ -156,6 +156,17 @@ def test_large_content_is_capped_and_preview_is_short(sample_data):
     assert bundle.contents["p1"]["text"].startswith("<b>xxx")
 
 
+def test_item_content_id_tracks_content_not_position(sample_data):
+    usage, raw, context = sample_data
+    first = build_snapshot(usage, raw, context).snapshot
+    assert first["items"]["p0"]["contentId"] != first["items"]["p1"]["contentId"]
+    assert first["items"]["p1"]["contentId"] != "none"
+    context[0]["text"] = "Changed"
+    second = build_snapshot(usage, raw, context).snapshot
+    assert second["items"]["p0"]["contentId"] == first["items"]["p0"]["contentId"]
+    assert second["items"]["p1"]["contentId"] != first["items"]["p1"]["contentId"]
+
+
 def test_many_raw_parts_keep_totals_exact(sample_data):
     usage, raw, context = sample_data
     usage["steps"] = [

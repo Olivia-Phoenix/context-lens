@@ -50,6 +50,16 @@ def test_timeline_hooks_exist():
         assert f'id="{hook}"' in html
 
 
+def test_estimate_labels_are_present():
+    js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    for phrase in (
+        "estimates scaled to the measured prompt",
+        "est. share of used context",
+        "est. share of this request's addition",
+    ):
+        assert phrase in js, phrase
+
+
 def test_timeline_wiring_names_present():
     js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
     for name in (

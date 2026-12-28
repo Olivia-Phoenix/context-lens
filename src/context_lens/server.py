@@ -19,6 +19,7 @@ WEB_DIR = Path(__file__).resolve().parent / "web"
 STATIC_FILES: dict[str, tuple[str, str]] = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/logic.js": ("logic.js", "text/javascript; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
 }
 
@@ -61,6 +62,7 @@ class LensService:
         self.clock = clock
         self._lock = threading.Lock()
         self._bundles: dict[str, tuple[float, SnapshotBundle]] = {}
+        self._inflight: dict[str, threading.Event] = {}
         self._sessions: tuple[float, list[dict]] | None = None
 
     @staticmethod
@@ -91,20 +93,37 @@ class LensService:
 
     def _bundle(self, session_id: str) -> SnapshotBundle:
         self._validate(session_id)
-        now = self.clock()
-        with self._lock:
-            entry = self._bundles.get(session_id)
-            if entry is not None and now - entry[0] < self.cache_ttl:
-                return entry[1]
+        while True:
+            now = self.clock()
+            with self._lock:
+                entry = self._bundles.get(session_id)
+                if entry is not None and now - entry[0] < self.cache_ttl:
+                    return entry[1]
+                event = self._inflight.get(session_id)
+                if event is None:
+                    event = threading.Event()
+                    self._inflight[session_id] = event
+                    leader = True
+                else:
+                    leader = False
+            if leader:
+                break
+            # Another thread is already running the three upstream calls for
+            # this session. Wait for it, then reuse its bundle or retry.
+            event.wait(timeout=30)
 
-        usage = self.client.session_usage(session_id)
-        raw = self.client.session_raw(session_id)
-        context = self.client.session_context(session_id)
-        bundle = build_snapshot(usage, raw, context, {"id": session_id})
-
-        with self._lock:
-            self._bundles[session_id] = (self.clock(), bundle)
-        return bundle
+        try:
+            usage = self.client.session_usage(session_id)
+            raw = self.client.session_raw(session_id)
+            context = self.client.session_context(session_id)
+            bundle = build_snapshot(usage, raw, context, {"id": session_id})
+            with self._lock:
+                self._bundles[session_id] = (self.clock(), bundle)
+            return bundle
+        finally:
+            with self._lock:
+                self._inflight.pop(session_id, None)
+            event.set()
 
     def snapshot(self, session_id: str) -> dict:
         return self._bundle(session_id).snapshot

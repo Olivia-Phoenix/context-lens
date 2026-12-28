@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from typing import Any, Sequence
 
@@ -108,6 +109,12 @@ def _window(usage: dict) -> dict:
         "triggerPct": trigger_pct,
         "freeUntilCompaction": max(0, trigger - measured) if trigger is not None else None,
     }
+
+
+def _content_id(text: str | None) -> str:
+    if text is None:
+        return "none"
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def _subtitle(part: dict) -> str:
@@ -245,6 +252,7 @@ def build_snapshot(
             "arrival": arrival_key,
             "preview": make_preview(text),
             "hasContent": text is not None,
+            "contentId": _content_id(text),
         }
         if text is not None:
             capped, truncated = cap_content(text)
