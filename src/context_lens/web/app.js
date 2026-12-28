@@ -166,6 +166,87 @@
     return keys.length ? keys[0] : null;
   }
 
+  function requestList() {
+    return state.snapshot && Array.isArray(state.snapshot.requests)
+      ? state.snapshot.requests
+      : [];
+  }
+
+  function currentPending() {
+    const pending = state.snapshot ? state.snapshot.pending : null;
+    return pending && typeof pending === "object" ? pending : null;
+  }
+
+  function latestRequestKey() {
+    const requests = requestList();
+    return requests.length ? requests[requests.length - 1].key : null;
+  }
+
+  function pendingAvailable() {
+    const pending = currentPending();
+    return requestList().length > 0 && !!pending && Array.isArray(pending.items);
+  }
+
+  function requestByKey(key) {
+    if (!key) return null;
+    return requestList().find((request) => request.key === key) || null;
+  }
+
+  function requestKeysFor(key) {
+    if (!state.snapshot || !key) return [];
+    if (key === "pending") {
+      const pending = currentPending();
+      return pending && Array.isArray(pending.items) ? pending.items : [];
+    }
+    const groups = state.snapshot.requestItems || {};
+    const keys = groups[key];
+    return Array.isArray(keys) ? keys : [];
+  }
+
+  function effectiveRequestKey() {
+    if (state.pinnedRequestKey) {
+      if (requestByKey(state.pinnedRequestKey)) return state.pinnedRequestKey;
+      if (state.pinnedRequestKey === "pending" && pendingAvailable()) return "pending";
+    }
+    return latestRequestKey();
+  }
+
+  function activeRequestItemKey(key) {
+    const keys = requestKeysFor(key);
+    if (keys.includes(state.requestItemKey)) return state.requestItemKey;
+    return keys.length ? keys[0] : null;
+  }
+
+  function timelineLayout(snapshot) {
+    const requests =
+      snapshot && Array.isArray(snapshot.requests) ? snapshot.requests : [];
+    const total =
+      Number(snapshot && snapshot.timeline && snapshot.timeline.positiveTotal) || 0;
+    if (total <= 0) return [];
+    let offset = 0;
+    const rows = [];
+    for (const request of requests) {
+      const added = Math.max(0, Number(request.added) || 0);
+      if (added > 0) {
+        rows.push({
+          request,
+          leftPct: (offset / total) * 100,
+          widthPct: (added / total) * 100,
+          marker: false,
+        });
+        offset += added;
+      } else {
+        rows.push({
+          request,
+          leftPct: (offset / total) * 100,
+          widthPct: 0,
+          marker: true,
+        });
+      }
+    }
+    return rows;
+  }
+
   /* ---------------- sessions ---------------- */
 
   function renderSessions() {
@@ -519,6 +600,215 @@
     }
   }
 
+  function renderRequestSummary(key) {
+    const summary = byId("request-summary");
+    clear(summary);
+    summary.dataset.key = key || "";
+    if (!state.snapshot || !key) {
+      summary.hidden = true;
+      return;
+    }
+    if (key === "pending") {
+      const pending = currentPending();
+      if (!pending) {
+        summary.hidden = true;
+        return;
+      }
+      summary.append(el("strong", "", "Pending next request"));
+      summary.append(el("span", "rs-sep", "·"));
+      summary.append(
+        el("span", "pos", "+≈" + fmtTokens(pending.tokens) + " tokens (estimated)")
+      );
+      summary.append(el("span", "rs-sep", "·"));
+      summary.append(el("span", "", "not yet in the measured prompt"));
+      summary.hidden = false;
+      return;
+    }
+    const request = requestByKey(key);
+    if (!request) {
+      summary.hidden = true;
+      return;
+    }
+    summary.append(el("strong", "", "Request seq " + request.seq));
+    if (request.label) {
+      summary.append(el("span", "rs-sep", "·"));
+      summary.append(el("span", "", request.label));
+    }
+    summary.append(el("span", "rs-sep", "·"));
+    summary.append(
+      el("span", "", "prompt after " + fmtTokens(request.prompt) + " tokens")
+    );
+    summary.append(el("span", "rs-sep", "·"));
+    const delta = Number(request.delta) || 0;
+    if (delta < 0) {
+      summary.append(
+        el(
+          "span",
+          "neg",
+          "−" + fmtTokens(Math.abs(delta)) + " tokens — context reduced"
+        )
+      );
+    } else if (delta > 0) {
+      const positive = el("span", "pos", "+" + fmtTokens(delta) + " tokens");
+      if (request.color) positive.style.color = request.color;
+      summary.append(positive);
+    } else {
+      summary.append(el("span", "pos", "+0 tokens"));
+    }
+    summary.hidden = false;
+  }
+
+  function renderTimelineLine() {
+    const bar = byId("used-bar");
+    const pending = byId("pending-strip");
+    const requestSelect = byId("request-select");
+    const jumpLatest = byId("jump-latest");
+    const note = byId("mode-note");
+    const requests = requestList();
+    const effective = effectiveRequestKey();
+    const latest = latestRequestKey();
+    const pendingOk = pendingAvailable();
+
+    note.textContent = "one band per request · oldest → newest · click a band";
+    requestSelect.hidden = !requests.length;
+
+    clear(requestSelect);
+    for (const request of requests) {
+      const option = el("option");
+      option.value = request.key;
+      const delta = Number(request.delta) || 0;
+      const added = Number(request.added) || 0;
+      const sign =
+        added > 0
+          ? "+" + fmtTokens(added)
+          : delta < 0
+            ? "−" + fmtTokens(Math.abs(delta))
+            : "+0";
+      option.textContent =
+        "seq " + request.seq + " · " + sign + " · " + (request.label || "request");
+      requestSelect.append(option);
+    }
+    if (pendingOk) {
+      const option = el(
+        "option",
+        "",
+        "Next request (pending, ≈" + fmtTokens(currentPending().tokens) + ")"
+      );
+      option.value = "pending";
+      requestSelect.append(option);
+    }
+    if (effective) {
+      const hasOption = Array.from(requestSelect.options).some(
+        (option) => option.value === effective
+      );
+      if (hasOption) requestSelect.value = effective;
+    }
+
+    const showJump = !!state.pinnedRequestKey && state.pinnedRequestKey !== latest && !!latest;
+    jumpLatest.hidden = !showJump;
+
+    if (!requests.length) {
+      bar.append(el("div", "line-empty", "No model requests yet."));
+      renderRequestSummary(null);
+      return;
+    }
+
+    renderRequestSummary(effective);
+
+    const layout = timelineLayout(state.snapshot);
+    if (!layout.length) {
+      bar.append(
+        el("div", "line-empty", "No positive request additions in this epoch.")
+      );
+    } else {
+      for (const entry of layout) {
+        const request = entry.request;
+        const selected = request.key === effective;
+        if (entry.marker) {
+          const marker = el("button", "bar-marker", "▾");
+          marker.type = "button";
+          marker.dataset.request = request.key;
+          marker.style.left = entry.leftPct + "%";
+          marker.classList.toggle("selected", selected);
+          marker.title =
+            "seq " +
+            request.seq +
+            " · " +
+            fmtSigned(Number(request.delta) || 0) +
+            " tokens · " +
+            (request.label || "");
+          marker.setAttribute(
+            "aria-label",
+            "Request seq " +
+              request.seq +
+              ", " +
+              fmtSigned(Number(request.delta) || 0) +
+              " tokens, context reduced, " +
+              (request.label || "")
+          );
+          bar.append(marker);
+        } else {
+          const seg = el("button", "bar-seg timeline");
+          seg.type = "button";
+          seg.dataset.request = request.key;
+          seg.style.left = entry.leftPct + "%";
+          seg.style.width = Math.max(entry.widthPct, 0.4) + "%";
+          seg.style.background = request.color;
+          seg.classList.toggle("selected", selected);
+          seg.title =
+            "seq " +
+            request.seq +
+            " · +" +
+            fmtTokens(Number(request.added) || 0) +
+            " tokens · " +
+            (request.label || "");
+          seg.setAttribute(
+            "aria-label",
+            "Request seq " +
+              request.seq +
+              ", plus " +
+              fmtTokens(Number(request.added) || 0) +
+              " tokens, " +
+              (request.label || "") +
+              ". Click to inspect."
+          );
+          bar.append(seg);
+        }
+      }
+    }
+
+    clear(pending);
+    if (pendingOk) {
+      const pendingData = currentPending();
+      pending.hidden = false;
+      pending.textContent =
+        "Next request +≈" + fmtTokens(pendingData.tokens) + " · estimated";
+      pending.dataset.request = "pending";
+      pending.classList.toggle("selected", effective === "pending");
+      pending.setAttribute(
+        "aria-pressed",
+        effective === "pending" ? "true" : "false"
+      );
+      pending.title =
+        "Pending next request: about " +
+        fmtTokens(pendingData.tokens) +
+        " estimated tokens not yet in the measured prompt";
+    } else {
+      pending.hidden = true;
+    }
+  }
+
+  function renderNotice() {
+    const node = byId("context-notice");
+    if (state.notice) {
+      node.textContent = state.notice;
+      node.hidden = false;
+    } else {
+      node.textContent = "";
+      node.hidden = true;
+    }
+  }
+
   function renderUsedLine() {
     const bar = byId("used-bar");
     const tiles = byId("group-tiles");
@@ -543,8 +833,7 @@
 
     if (state.mode !== "groups") {
       tiles.hidden = true;
-      note.textContent = "timeline mode";
-      bar.append(el("div", "line-empty", "Timeline mode is added in the next task."));
+      renderTimelineLine();
       return;
     }
 
@@ -681,8 +970,14 @@
   }
 
   function openContentDialog() {
-    if (state.mode !== "groups") return;
-    const key = activeGroupItemKey();
+    let key = null;
+    if (state.mode === "groups") {
+      key = activeGroupItemKey();
+    } else {
+      const requestKey = effectiveRequestKey();
+      if (!requestKey || !requestList().length) return;
+      key = activeRequestItemKey(requestKey);
+    }
     if (!key) return;
     const cached = state.contentCache.get(state.sessionId + ":" + key);
     if (!cached || cached.error) return;
@@ -769,6 +1064,112 @@
     }
   }
 
+  function renderTimelineInspector() {
+    const crumb = byId("inspector-crumb");
+    const list = byId("inspector-list");
+    const requests = requestList();
+    const requestKey = effectiveRequestKey();
+
+    crumb.append(el("span", "", "All context"));
+    crumb.append(el("span", "crumb-sep", "›"));
+    crumb.append(el("span", "crumb-current", "Timeline"));
+
+    if (!requests.length) {
+      emptyList("No model requests yet.");
+      return;
+    }
+
+    const request = requestByKey(requestKey);
+    const pending = requestKey === "pending" ? currentPending() : null;
+    const keys = requestKeysFor(requestKey);
+    const activeKey = activeRequestItemKey(requestKey);
+    if (activeKey !== state.requestItemKey) state.requestItemKey = activeKey;
+    const item = itemByKey(activeKey);
+
+    if (requestKey === "pending") {
+      crumb.append(el("span", "crumb-sep", "›"));
+      crumb.append(el("span", "crumb-current", "Pending next request"));
+    } else if (request) {
+      crumb.append(el("span", "crumb-sep", "›"));
+      crumb.append(el("span", "crumb-current", "Request seq " + request.seq));
+    }
+    if (item) {
+      crumb.append(el("span", "crumb-sep", "›"));
+      crumb.append(el("span", "crumb-current", item.name));
+    }
+
+    const head = el("div", "list-head");
+    if (requestKey === "pending") {
+      head.append(el("span", "", "Pending next request"));
+      head.append(
+        el("span", "num", "≈" + fmtTokens(pending ? pending.tokens : 0) + " tokens")
+      );
+    } else if (request) {
+      head.append(el("span", "", "Request seq " + request.seq));
+      const delta = Number(request.delta) || 0;
+      const value =
+        delta < 0
+          ? "−" + fmtTokens(Math.abs(delta)) + " tokens"
+          : "+" + fmtTokens(Number(request.added) || 0) + " tokens";
+      head.append(el("span", "num", value));
+    }
+    list.append(head);
+
+    if (!keys.length) {
+      if (request && Number(request.delta) < 0) {
+        emptyList("No items were added; this request reduced the context.");
+      } else {
+        emptyList("Item breakdown unavailable for this request.");
+      }
+      return;
+    }
+
+    const shown = Math.min(keys.length, Math.max(PAGE_ROWS, state.groupShown || PAGE_ROWS));
+    let maxTokens = 1;
+    for (const key of keys) {
+      const rowItem = itemByKey(key);
+      if (rowItem) {
+        maxTokens = Math.max(maxTokens, Number(rowItem.eventTokens) || 0);
+      }
+    }
+
+    for (const key of keys.slice(0, shown)) {
+      const rowItem = itemByKey(key);
+      if (!rowItem) continue;
+      const rowGroup = groupById(rowItem.groupId);
+      const color = rowGroup ? rowGroup.color : request ? request.color : "#7c8799";
+      const tokens = Number(rowItem.eventTokens) || 0;
+      const row = el("button", "insp-row");
+      row.type = "button";
+      row.dataset.key = key;
+      row.classList.toggle("selected", key === activeKey);
+      row.setAttribute("aria-pressed", key === activeKey ? "true" : "false");
+      const top = el("span", "row-top");
+      top.append(el("span", "row-name", rowItem.name));
+      top.append(el("span", "row-tok", fmtTokens(tokens)));
+      row.append(top);
+      row.append(el("span", "row-sub", rowItem.subtitle || "context"));
+      const bar = el("span", "row-bar");
+      const fill = el("span", "row-bar-fill");
+      fill.style.width = Math.max(3, Math.round((tokens / maxTokens) * 100)) + "%";
+      fill.style.setProperty("--c", color);
+      bar.append(fill);
+      row.append(bar);
+      list.append(row);
+    }
+
+    if (keys.length > shown) {
+      const more = el(
+        "button",
+        "show-more",
+        "Show more (" + (keys.length - shown) + " remaining)"
+      );
+      more.type = "button";
+      more.dataset.action = "show-more";
+      list.append(more);
+    }
+  }
+
   function renderPreview() {
     if (!state.snapshot) {
       renderEmptyPreview(
@@ -776,10 +1177,60 @@
       );
       return;
     }
+
     if (state.mode !== "groups") {
-      renderEmptyPreview("Timeline mode is added in the next task.");
+      if (!requestList().length) {
+        renderEmptyPreview("No model requests yet.");
+        return;
+      }
+      const requestKey = effectiveRequestKey();
+      if (!requestKey) {
+        renderEmptyPreview("No model requests yet.");
+        return;
+      }
+      const item = itemByKey(activeRequestItemKey(requestKey));
+      if (!item) {
+        const request = requestByKey(requestKey);
+        if (requestKey === "pending") {
+          renderEmptyPreview("The pending request has no items yet.");
+        } else if (request && Number(request.delta) < 0) {
+          renderEmptyPreview(
+            "This request reduced the context by " +
+              fmtTokens(Math.abs(Number(request.delta) || 0)) +
+              " tokens. No items were added."
+          );
+        } else {
+          renderEmptyPreview("Item breakdown unavailable for this request.");
+        }
+        return;
+      }
+      const pkey = state.sessionId + ":" + item.key;
+      if (state.previewKey === pkey && state.previewName === item.name) return;
+      const request = requestByKey(requestKey);
+      const pending = currentPending();
+      const group = groupById(item.groupId);
+      const color = group ? group.color : request ? request.color : "#9aa3b2";
+      const tokens = Number(item.eventTokens) || 0;
+      const total =
+        requestKey === "pending"
+          ? Number(pending && pending.tokens) || 0
+          : Math.max(0, Number(request && request.added) || 0);
+      const share = total > 0 ? (tokens / total) * 100 : 0;
+      renderItemPreview({
+        pkey,
+        item,
+        color,
+        groupLabel: group ? group.label : "Context",
+        tokens,
+        shareText:
+          fmtPct(share) +
+          (requestKey === "pending"
+            ? " of the pending estimate"
+            : " of this request's addition"),
+      });
       return;
     }
+
     const group = groupById(activeGroupId());
     const item = itemByKey(activeGroupItemKey());
     if (!group || !item) {
@@ -815,8 +1266,7 @@
     }
 
     if (state.mode !== "groups") {
-      crumb.append(el("span", "crumb-current", "Timeline"));
-      emptyList("Timeline mode is added in the next task.");
+      renderTimelineInspector();
       renderPreview();
       return;
     }
@@ -827,6 +1277,7 @@
 
   function renderAll() {
     renderLiveStatus();
+    renderNotice();
     renderWindow();
     renderUsedLine();
     renderInspector();
@@ -836,7 +1287,33 @@
 
   function reconcileSelection() {
     if (!state.snapshot) return;
-    if (state.mode !== "groups") return;
+
+    if (state.mode !== "groups") {
+      const requests = requestList();
+      const pendingOk = pendingAvailable();
+      const pin = state.pinnedRequestKey;
+      const validPin =
+        !!pin &&
+        (pin === "pending"
+          ? pendingOk
+          : requests.some((request) => request.key === pin));
+      if (pin && !validPin) {
+        state.pinnedRequestKey = null;
+        state.requestItemKey = null;
+        state.previewKey = null;
+        state.previewName = null;
+        state.notice =
+          "That request is no longer in the active epoch; showing the latest request.";
+      }
+      const key = effectiveRequestKey();
+      const keys = requestKeysFor(key);
+      if (!keys.includes(state.requestItemKey)) {
+        state.requestItemKey = keys.length ? keys[0] : null;
+        state.previewKey = null;
+        state.previewName = null;
+      }
+      return;
+    }
 
     const groups = snapshotGroups();
     if (!groups.some((group) => group.id === state.groupId)) {
@@ -852,6 +1329,29 @@
       state.previewKey = null;
       state.previewName = null;
     }
+  }
+
+  function selectRequest(key) {
+    if (!state.snapshot || !key) return;
+    if (key !== "pending" && !requestByKey(key)) return;
+    state.pinnedRequestKey = key;
+    state.requestItemKey = null;
+    state.notice = null;
+    state.previewKey = null;
+    state.previewName = null;
+    reconcileSelection();
+    renderAll();
+  }
+
+  function jumpToLatest() {
+    if (!state.snapshot) return;
+    state.pinnedRequestKey = null;
+    state.requestItemKey = null;
+    state.notice = null;
+    state.previewKey = null;
+    state.previewName = null;
+    reconcileSelection();
+    renderAll();
   }
 
   function selectGroup(groupId) {
@@ -908,6 +1408,7 @@
     byId("request-select").hidden = true;
     byId("jump-latest").hidden = true;
     byId("request-summary").hidden = true;
+    byId("context-notice").hidden = true;
     byId("mode-note").textContent = "";
     clear(byId("inspector-crumb"));
     emptyList(message);
@@ -958,12 +1459,24 @@
       const button = event.target.closest("[data-mode]");
       if (button) setMode(button.dataset.mode);
     });
-    for (const containerId of ["group-tiles", "used-bar"]) {
-      byId(containerId).addEventListener("click", (event) => {
-        const target = event.target.closest("[data-group]");
-        if (target) selectGroup(target.dataset.group);
-      });
-    }
+    byId("group-tiles").addEventListener("click", (event) => {
+      const target = event.target.closest("[data-group]");
+      if (target) selectGroup(target.dataset.group);
+    });
+    byId("used-bar").addEventListener("click", (event) => {
+      const groupTarget = event.target.closest("[data-group]");
+      if (groupTarget) {
+        selectGroup(groupTarget.dataset.group);
+        return;
+      }
+      const requestTarget = event.target.closest("[data-request]");
+      if (requestTarget) selectRequest(requestTarget.dataset.request);
+    });
+    byId("pending-strip").addEventListener("click", () => selectRequest("pending"));
+    byId("request-select").addEventListener("change", (event) => {
+      if (event.target.value) selectRequest(event.target.value);
+    });
+    byId("jump-latest").addEventListener("click", () => jumpToLatest());
     byId("inspector-list").addEventListener("click", (event) => {
       const more = event.target.closest('[data-action="show-more"]');
       if (more) {

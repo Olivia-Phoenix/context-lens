@@ -48,3 +48,16 @@ def test_timeline_hooks_exist():
     html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     for hook in ("pending-strip", "request-select", "jump-latest", "request-summary"):
         assert f'id="{hook}"' in html
+
+
+def test_timeline_wiring_names_present():
+    js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    for name in (
+        "timelineLayout",
+        "effectiveRequestKey",
+        "request-select",
+        "pending-strip",
+        "jump-latest",
+        "pinnedRequestKey",
+    ):
+        assert name in js, name
