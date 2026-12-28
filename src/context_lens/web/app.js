@@ -1,0 +1,992 @@
+(() => {
+  "use strict";
+
+  const POLL_MS = 2000;
+  const PAGE_ROWS = 100;
+  const SESSION_RE = /^ses_[A-Za-z0-9]+$/;
+
+  const state = {
+    sessions: [],
+    defaultSession: null,
+    sessionId: null,
+    snapshot: null,
+    mode: "groups",
+    groupId: null,
+    groupItemKey: null,
+    pinnedRequestKey: null,
+    requestItemKey: null,
+    contentCache: new Map(),
+    error: null,
+    stale: false,
+    lastUpdated: null,
+    notice: null,
+    pollTimer: null,
+    controller: null,
+    contentController: null,
+    groupShown: PAGE_ROWS,
+    sessionsFailed: false,
+    previewKey: null,
+    previewName: null,
+  };
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function clear(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function fmtTokens(value) {
+    const n = Number(value) || 0;
+    const abs = Math.abs(n);
+    if (abs >= 1000000) return (n / 1000000).toFixed(1) + "M";
+    if (abs >= 1000) return (n / 1000).toFixed(1) + "k";
+    return String(Math.round(n));
+  }
+
+  function fmtPct(value, digits = 1) {
+    return (Number(value) || 0).toFixed(digits) + "%";
+  }
+
+  function fmtSigned(value) {
+    const n = Number(value) || 0;
+    if (n > 0) return "+" + fmtTokens(n);
+    if (n < 0) return "−" + fmtTokens(Math.abs(n));
+    return fmtTokens(0);
+  }
+
+  function clampPct(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(0, Math.min(100, n));
+  }
+
+  function fmtClock(date) {
+    if (!(date instanceof Date)) return "";
+    return date.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  }
+
+  function formatUpdated(ms) {
+    const value = Number(ms) || 0;
+    if (!value) return "";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleString([], {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  function sessionLabel(session) {
+    const title = session && session.title ? session.title : "(untitled)";
+    const when = formatUpdated(session && session.updated);
+    return when ? title + " · " + when : title;
+  }
+
+  function currentSession() {
+    const found = state.sessions.find((session) => session.id === state.sessionId);
+    if (found) return found;
+    if (state.snapshot && state.snapshot.session) return state.snapshot.session;
+    return null;
+  }
+
+  async function apiGet(path, options = {}) {
+    const response = await fetch(path, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: options.signal,
+    });
+    let body = null;
+    try {
+      body = await response.json();
+    } catch (error) {
+      body = null;
+    }
+    if (!response.ok) {
+      const message =
+        body && body.error && body.error.message
+          ? body.error.message
+          : "Request failed (" + response.status + ")";
+      throw new Error(message);
+    }
+    if (!body || !("data" in body)) {
+      throw new Error("Unexpected response from the local server.");
+    }
+    return body.data;
+  }
+
+  /* ---------------- snapshot accessors ---------------- */
+
+  function snapshotGroups() {
+    return state.snapshot && Array.isArray(state.snapshot.groups)
+      ? state.snapshot.groups
+      : [];
+  }
+
+  function groupById(id) {
+    return snapshotGroups().find((group) => group.id === id) || null;
+  }
+
+  function groupKeys(id) {
+    if (!state.snapshot || !state.snapshot.groupItems) return [];
+    const keys = state.snapshot.groupItems[id];
+    return Array.isArray(keys) ? keys : [];
+  }
+
+  function itemByKey(key) {
+    if (!state.snapshot || !state.snapshot.items || !key) return null;
+    return state.snapshot.items[key] || null;
+  }
+
+  function activeGroupId() {
+    if (groupById(state.groupId)) return state.groupId;
+    const groups = snapshotGroups();
+    return groups.length ? groups[0].id : null;
+  }
+
+  function activeGroupItemKey() {
+    const gid = activeGroupId();
+    if (!gid) return null;
+    const keys = groupKeys(gid);
+    if (keys.includes(state.groupItemKey)) return state.groupItemKey;
+    return keys.length ? keys[0] : null;
+  }
+
+  /* ---------------- sessions ---------------- */
+
+  function renderSessions() {
+    const select = byId("session-select");
+    clear(select);
+    if (!state.sessions.length) {
+      select.disabled = true;
+      const option = el("option", "", "No sessions");
+      option.value = "";
+      select.append(option);
+      return;
+    }
+    select.disabled = false;
+    const ids = new Set(state.sessions.map((session) => session.id));
+    for (const session of state.sessions) {
+      const option = el("option", "", sessionLabel(session));
+      option.value = session.id;
+      select.append(option);
+    }
+    if (state.sessionId && !ids.has(state.sessionId)) {
+      const option = el("option", "", state.sessionId);
+      option.value = state.sessionId;
+      select.append(option);
+    }
+    select.value = state.sessionId || state.defaultSession || state.sessions[0].id;
+  }
+
+  async function loadSessions() {
+    try {
+      const data = await apiGet("/api/sessions");
+      state.sessions = Array.isArray(data.sessions) ? data.sessions : [];
+      state.defaultSession = data.defaultSession || null;
+      state.sessionsFailed = false;
+      renderSessions();
+      return true;
+    } catch (error) {
+      state.sessions = [];
+      state.defaultSession = null;
+      state.sessionsFailed = true;
+      renderSessions();
+      showError(error && error.message ? error.message : "Could not load OpenCode sessions.");
+      return false;
+    }
+  }
+
+  async function selectSession(id, options = {}) {
+    if (!id) return;
+    if (state.controller) state.controller.abort();
+    if (state.contentController) state.contentController.abort();
+    state.contentController = null;
+    state.sessionId = id;
+    state.snapshot = null;
+    state.mode = "groups";
+    state.groupId = null;
+    state.groupItemKey = null;
+    state.pinnedRequestKey = null;
+    state.requestItemKey = null;
+    state.contentCache = new Map();
+    state.error = null;
+    state.stale = false;
+    state.lastUpdated = null;
+    state.notice = null;
+    state.groupShown = PAGE_ROWS;
+    state.previewKey = null;
+    state.previewName = null;
+    state.sessionsFailed = false;
+
+    const select = byId("session-select");
+    select.value = id;
+    if (options.push !== false) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("session", id);
+      window.history.replaceState(null, "", url);
+    }
+    clearError();
+    renderAll();
+    await refreshSnapshot(false);
+  }
+
+  /* ---------------- live status and errors ---------------- */
+
+  function renderLiveStatus() {
+    const node = byId("live-status");
+    node.classList.remove("ok", "stale", "error", "loading", "idle");
+    if (state.error) {
+      if (state.lastUpdated) {
+        node.classList.add("stale");
+        node.textContent = "Stale · " + fmtClock(state.lastUpdated);
+      } else {
+        node.classList.add("error");
+        node.textContent = "Offline";
+      }
+      return;
+    }
+    if (!state.sessionId) {
+      node.classList.add("idle");
+      node.textContent = "No sessions";
+      return;
+    }
+    if (!state.lastUpdated) {
+      node.classList.add("loading");
+      node.textContent = "Connecting…";
+      return;
+    }
+    node.classList.add("ok");
+    node.textContent = "Live · " + fmtClock(state.lastUpdated);
+  }
+
+  function showError(message) {
+    state.error = message;
+    if (state.snapshot) state.stale = true;
+    byId("error-message").textContent = message;
+    byId("error-banner").hidden = false;
+    renderLiveStatus();
+  }
+
+  function clearError() {
+    state.error = null;
+    state.stale = false;
+    byId("error-banner").hidden = true;
+    renderLiveStatus();
+  }
+
+  /* ---------------- snapshot refresh ---------------- */
+
+  async function refreshSnapshot(manual) {
+    if (!state.sessionId) return;
+    if (state.controller) state.controller.abort();
+    const controller = new AbortController();
+    state.controller = controller;
+    const sid = state.sessionId;
+    try {
+      const data = await apiGet(
+        "/api/sessions/" + encodeURIComponent(sid) + "/snapshot",
+        { signal: controller.signal }
+      );
+      if (state.sessionId !== sid || controller.signal.aborted) return;
+      state.snapshot = data || null;
+      state.lastUpdated = new Date();
+      state.sessionsFailed = false;
+      clearError();
+      reconcileSelection();
+      renderAll();
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+      if (state.sessionId !== sid) return;
+      showError(
+        error && error.message ? error.message : "Could not refresh the context snapshot."
+      );
+      if (state.snapshot) {
+        state.stale = true;
+        renderAll();
+      } else {
+        renderAll();
+      }
+    }
+    void manual;
+  }
+
+  function startPolling() {
+    if (state.pollTimer) return;
+    state.pollTimer = window.setInterval(() => {
+      if (!document.hidden && state.sessionId && !state.sessionsFailed) {
+        refreshSnapshot(false);
+      }
+    }, POLL_MS);
+  }
+
+  /* ---------------- rendering ---------------- */
+
+  function setModeButtons() {
+    byId("mode-switch")
+      .querySelectorAll(".seg-btn")
+      .forEach((button) => {
+        button.classList.toggle("on", button.dataset.mode === state.mode);
+      });
+  }
+
+  function legendItem(dotClass, label, value) {
+    const item = el("span", "legend-item");
+    item.append(el("i", "dot " + dotClass));
+    item.append(document.createTextNode(label));
+    if (value) item.append(el("span", "num", value));
+    return item;
+  }
+
+  function renderWindow() {
+    const title = byId("session-title");
+    const modelLine = byId("window-model");
+    const headline = byId("window-headline");
+    const bar = byId("window-bar");
+    const legend = byId("window-legend");
+    const note = byId("window-bar-note");
+    clear(bar);
+    clear(legend);
+    note.textContent = "";
+
+    const snapshot = state.snapshot;
+    if (!snapshot) {
+      title.textContent = state.sessionId ? "Loading…" : "Context Lens";
+      modelLine.textContent = state.sessionsFailed && !state.sessionId ? "" : "";
+      headline.textContent = "—";
+      return;
+    }
+
+    const session = currentSession();
+    title.textContent = session && session.title ? session.title : "(untitled)";
+    const w = snapshot.window || {};
+    const model = w.model || {};
+    modelLine.textContent = [model.providerID, model.id, model.variant]
+      .filter(Boolean)
+      .join(" / ");
+
+    headline.textContent =
+      fmtTokens(w.measured) +
+      " of " +
+      fmtTokens(w.limit) +
+      " · " +
+      fmtPct(w.usedPct) +
+      (w.estimated ? " · estimated" : "");
+
+    if (w.freeUntilCompaction !== null && w.freeUntilCompaction !== undefined) {
+      note.textContent = "free until compaction " + fmtTokens(w.freeUntilCompaction);
+    } else {
+      note.textContent = w.estimated ? "estimated prompt" : "measured prompt";
+    }
+
+    const groups = snapshotGroups();
+    const measured = Number(w.measured) || 0;
+
+    const used = el("div", "w-used");
+    used.style.flex = "0 0 " + clampPct(w.usedPct) + "%";
+    if (groups.length && measured > 0) {
+      for (const group of groups) {
+        const seg = el("span", "w-used-seg");
+        seg.style.width = clampPct((Number(group.tokens) || 0) / measured * 100) + "%";
+        seg.style.background = group.color;
+        used.append(seg);
+      }
+    } else if ((Number(w.usedTokens) || 0) > 0) {
+      const seg = el("span", "w-used-seg");
+      seg.style.flex = "1 1 auto";
+      seg.style.background = "#5b6475";
+      used.append(seg);
+    }
+    bar.append(used);
+
+    const headroom = el("div", "w-headroom");
+    headroom.style.flex = "0 0 " + clampPct(w.headroomPct) + "%";
+    bar.append(headroom);
+
+    const reserve = el("div", "w-reserve");
+    reserve.style.flex = "0 0 " + clampPct(w.reservePct) + "%";
+    bar.append(reserve);
+
+    if (w.triggerPct !== null && w.triggerPct !== undefined) {
+      const trigger = el("span", "w-trigger");
+      trigger.style.left = clampPct(w.triggerPct) + "%";
+      bar.append(trigger);
+    }
+
+    legend.append(
+      legendItem(
+        "used",
+        "used context",
+        fmtPct(w.usedPct) + " · " + fmtTokens(w.usedTokens)
+      )
+    );
+    legend.append(
+      legendItem(
+        "",
+        "headroom",
+        fmtPct(w.headroomPct) + " · " + fmtTokens(w.headroomTokens)
+      )
+    );
+    legend.append(
+      legendItem(
+        "hatch",
+        "output reserve",
+        fmtPct(w.reservePct) + " · " + fmtTokens(w.reserveTokens)
+      )
+    );
+    if (w.trigger !== null && w.trigger !== undefined) {
+      legend.append(
+        legendItem(
+          "trigger",
+          "compaction trigger",
+          fmtTokens(w.trigger) + (w.triggerPct !== null ? " · " + fmtPct(w.triggerPct) : "")
+        )
+      );
+    }
+    if (w.estimated) {
+      legend.append(legendItem("used", "shares scaled to estimated total"));
+    }
+  }
+
+  function renderGroupsLine() {
+    const bar = byId("used-bar");
+    const tiles = byId("group-tiles");
+    const groups = snapshotGroups();
+    const measured = Number(state.snapshot.window && state.snapshot.window.measured) || 0;
+    tiles.hidden = false;
+    clear(tiles);
+
+    if (!groups.length || measured <= 0) {
+      bar.append(el("div", "line-empty", "No context groups yet."));
+      return;
+    }
+
+    const active = activeGroupId();
+    let offset = 0;
+    for (const group of groups) {
+      const share = clampPct(((Number(group.tokens) || 0) / measured) * 100);
+      const seg = el("button", "bar-seg group");
+      seg.type = "button";
+      seg.dataset.group = group.id;
+      seg.style.left = offset + "%";
+      seg.style.width = share + "%";
+      seg.style.background = group.color;
+      offset += share;
+      seg.classList.toggle("selected", group.id === active);
+      seg.classList.toggle("dim", group.id !== active);
+      seg.title = group.label + " · " + fmtTokens(group.tokens) + " tokens";
+      seg.setAttribute(
+        "aria-label",
+        group.label + ": " + fmtTokens(group.tokens) + " tokens, " + fmtPct(share) + " of used context"
+      );
+      bar.append(seg);
+    }
+
+    for (const group of groups) {
+      const button = el("button", "group-tile");
+      button.type = "button";
+      button.dataset.group = group.id;
+      button.style.setProperty("--c", group.color);
+      button.classList.toggle("selected", group.id === active);
+      button.setAttribute("aria-pressed", group.id === active ? "true" : "false");
+      const top = el("span", "gt-top");
+      top.append(el("i", "dot"));
+      top.append(el("span", "gt-name", group.label));
+      button.append(top);
+      button.append(el("span", "gt-tok", fmtTokens(group.tokens)));
+      button.append(
+        el(
+          "span",
+          "gt-pct",
+          fmtPct(((Number(group.tokens) || 0) / measured) * 100) + " of used"
+        )
+      );
+      tiles.append(button);
+    }
+  }
+
+  function renderUsedLine() {
+    const bar = byId("used-bar");
+    const tiles = byId("group-tiles");
+    const pending = byId("pending-strip");
+    const requestSelect = byId("request-select");
+    const jumpLatest = byId("jump-latest");
+    const summary = byId("request-summary");
+    const note = byId("mode-note");
+    clear(bar);
+    clear(tiles);
+    clear(pending);
+    pending.hidden = true;
+    requestSelect.hidden = true;
+    jumpLatest.hidden = true;
+    summary.hidden = true;
+    setModeButtons();
+
+    if (!state.snapshot) {
+      note.textContent = "";
+      return;
+    }
+
+    if (state.mode !== "groups") {
+      tiles.hidden = true;
+      note.textContent = "timeline mode";
+      bar.append(el("div", "line-empty", "Timeline mode is added in the next task."));
+      return;
+    }
+
+    note.textContent = "groups · click a layer to filter the inspector";
+    renderGroupsLine();
+  }
+
+  function renderEmptyPreview(message) {
+    const preview = byId("inspector-preview");
+    clear(preview);
+    const wrap = el("div", "empty-state");
+    wrap.append(el("p", "", message));
+    preview.append(wrap);
+    state.previewKey = null;
+    state.previewName = null;
+  }
+
+  function emptyList(message) {
+    const list = byId("inspector-list");
+    clear(list);
+    const wrap = el("div", "empty-state");
+    wrap.append(el("p", "", message));
+    list.append(wrap);
+  }
+
+  function renderItemPreview(info) {
+    const preview = byId("inspector-preview");
+    clear(preview);
+    state.previewKey = info.pkey;
+    state.previewName = info.item.name;
+
+    const crumb = el("div", "pv-crumb");
+    crumb.append(el("span", "", "All context"));
+    crumb.append(el("span", "crumb-sep", "›"));
+    crumb.append(el("span", "", info.groupLabel));
+    crumb.append(el("span", "crumb-sep", "›"));
+    crumb.append(el("span", "", info.item.name));
+    preview.append(crumb);
+
+    const head = el("div", "pv-head");
+    head.append(el("h3", "", info.item.name));
+    const chip = el("span", "chip", info.groupLabel);
+    chip.style.setProperty("--chip", info.color);
+    head.append(chip);
+    preview.append(head);
+
+    const meta = el("div", "pv-meta");
+    meta.append(el("strong", "", fmtTokens(info.tokens)));
+    meta.append(document.createTextNode(" tokens"));
+    meta.append(el("span", "sep", "·"));
+    meta.append(document.createTextNode(info.shareText));
+    if (info.item.subtitle) {
+      meta.append(el("span", "sep", "·"));
+      meta.append(document.createTextNode(info.item.subtitle));
+    }
+    preview.append(meta);
+
+    if (!info.item.hasContent) {
+      preview.append(el("pre", "pv-content", "Content unavailable for this item."));
+      return;
+    }
+
+    const cached = state.contentCache.get(info.pkey);
+    if (!cached) {
+      preview.append(el("pre", "pv-content loading", "Loading content…"));
+      loadContent(info.item.key);
+      return;
+    }
+    if (cached.error) {
+      preview.append(el("pre", "pv-content", "Content unavailable for this item."));
+      return;
+    }
+
+    preview.append(el("pre", "pv-content", cached.text));
+    if (cached.truncated) {
+      preview.append(el("p", "pv-note", "Showing the first 256 KiB of this item."));
+    }
+    const actions = el("div", "pv-actions");
+    actions.append(
+      el(
+        "span",
+        "",
+        cached.truncated
+          ? "Truncated for display"
+          : "Full text loaded · " + cached.text.length.toLocaleString("en-US") + " characters"
+      )
+    );
+    const open = el("button", "link-btn", "Open full content");
+    open.type = "button";
+    open.dataset.action = "open-content";
+    actions.append(open);
+    preview.append(actions);
+  }
+
+  async function loadContent(itemKey) {
+    const sid = state.sessionId;
+    if (!sid || !itemKey) return;
+    const pkey = sid + ":" + itemKey;
+    if (state.contentCache.has(pkey)) {
+      if (state.previewKey === pkey) {
+        state.previewKey = null;
+        renderPreview();
+      }
+      return;
+    }
+    if (state.contentController) state.contentController.abort();
+    const controller = new AbortController();
+    state.contentController = controller;
+
+    try {
+      const data = await apiGet(
+        "/api/sessions/" +
+          encodeURIComponent(sid) +
+          "/items/" +
+          encodeURIComponent(itemKey) +
+          "/content",
+        { signal: controller.signal }
+      );
+      if (state.sessionId !== sid || controller.signal.aborted) return;
+      state.contentCache.set(pkey, {
+        text: String(data.text === null || data.text === undefined ? "" : data.text),
+        truncated: Boolean(data.truncated),
+      });
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+      if (state.sessionId !== sid) return;
+      state.contentCache.set(pkey, { error: true });
+    }
+
+    if (state.sessionId === sid && state.previewKey === pkey) {
+      state.previewKey = null;
+      renderPreview();
+    }
+  }
+
+  function openContentDialog() {
+    if (state.mode !== "groups") return;
+    const key = activeGroupItemKey();
+    if (!key) return;
+    const cached = state.contentCache.get(state.sessionId + ":" + key);
+    if (!cached || cached.error) return;
+    byId("content-dialog-text").textContent = cached.text;
+    const dialog = byId("content-dialog");
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function renderGroupsInspector() {
+    const crumb = byId("inspector-crumb");
+    const list = byId("inspector-list");
+    const groups = snapshotGroups();
+    const group = groupById(state.groupId) || groups[0] || null;
+
+    if (!group) {
+      crumb.append(el("span", "crumb-current", "All context"));
+      emptyList("No context groups yet.");
+      renderEmptyPreview("No context groups yet.");
+      return;
+    }
+
+    state.groupId = group.id;
+    const keys = groupKeys(group.id);
+    const activeKey = activeGroupItemKey();
+    if (activeKey !== state.groupItemKey) state.groupItemKey = activeKey;
+    const item = itemByKey(activeKey);
+
+    crumb.append(el("span", "", "All context"));
+    crumb.append(el("span", "crumb-sep", "›"));
+    crumb.append(el("span", "crumb-current", group.label));
+    if (item) {
+      crumb.append(el("span", "crumb-sep", "›"));
+      crumb.append(el("span", "crumb-current", item.name));
+    }
+
+    const head = el("div", "list-head");
+    head.append(el("span", "", group.label));
+    head.append(
+      el("span", "num", keys.length + " items · " + fmtTokens(group.tokens) + " tokens")
+    );
+    list.append(head);
+
+    if (!keys.length) {
+      emptyList("No items in this layer.");
+      renderEmptyPreview("No items in this layer.");
+      return;
+    }
+
+    const shown = Math.min(keys.length, Math.max(PAGE_ROWS, state.groupShown || PAGE_ROWS));
+    let maxTokens = 1;
+    for (const key of keys) {
+      const rowItem = itemByKey(key);
+      if (rowItem) maxTokens = Math.max(maxTokens, Number(rowItem.tokens) || 0);
+    }
+
+    for (const key of keys.slice(0, shown)) {
+      const rowItem = itemByKey(key);
+      if (!rowItem) continue;
+      const row = el("button", "insp-row");
+      row.type = "button";
+      row.dataset.key = key;
+      row.classList.toggle("selected", key === activeKey);
+      row.setAttribute("aria-pressed", key === activeKey ? "true" : "false");
+      const top = el("span", "row-top");
+      top.append(el("span", "row-name", rowItem.name));
+      top.append(el("span", "row-tok", fmtTokens(rowItem.tokens)));
+      row.append(top);
+      row.append(el("span", "row-sub", rowItem.subtitle || "context"));
+      const bar = el("span", "row-bar");
+      const fill = el("span", "row-bar-fill");
+      fill.style.width =
+        Math.max(3, Math.round(((Number(rowItem.tokens) || 0) / maxTokens) * 100)) + "%";
+      fill.style.setProperty("--c", group.color);
+      bar.append(fill);
+      row.append(bar);
+      list.append(row);
+    }
+
+    if (keys.length > shown) {
+      const more = el("button", "show-more", "Show more (" + (keys.length - shown) + " remaining)");
+      more.type = "button";
+      more.dataset.action = "show-more";
+      list.append(more);
+    }
+  }
+
+  function renderPreview() {
+    if (!state.snapshot) {
+      renderEmptyPreview(
+        state.sessionId ? "Loading context…" : "No OpenCode sessions found."
+      );
+      return;
+    }
+    if (state.mode !== "groups") {
+      renderEmptyPreview("Timeline mode is added in the next task.");
+      return;
+    }
+    const group = groupById(activeGroupId());
+    const item = itemByKey(activeGroupItemKey());
+    if (!group || !item) {
+      renderEmptyPreview(group ? "No items in this layer." : "No context groups yet.");
+      return;
+    }
+    const pkey = state.sessionId + ":" + item.key;
+    if (state.previewKey === pkey && state.previewName === item.name) return;
+    const measured = Number(state.snapshot.window && state.snapshot.window.measured) || 0;
+    const share =
+      measured > 0 ? ((Number(item.tokens) || 0) / measured) * 100 : 0;
+    renderItemPreview({
+      pkey,
+      item,
+      color: group.color,
+      groupLabel: group.label,
+      tokens: item.tokens,
+      shareText: fmtPct(share) + " of used context",
+    });
+  }
+
+  function renderInspector() {
+    const crumb = byId("inspector-crumb");
+    const list = byId("inspector-list");
+    clear(crumb);
+    clear(list);
+
+    if (!state.snapshot) {
+      renderEmptyPreview(
+        state.sessionId ? "Loading context…" : "No OpenCode sessions found."
+      );
+      return;
+    }
+
+    if (state.mode !== "groups") {
+      crumb.append(el("span", "crumb-current", "Timeline"));
+      emptyList("Timeline mode is added in the next task.");
+      renderPreview();
+      return;
+    }
+
+    renderGroupsInspector();
+    renderPreview();
+  }
+
+  function renderAll() {
+    renderLiveStatus();
+    renderWindow();
+    renderUsedLine();
+    renderInspector();
+  }
+
+  /* ---------------- selection and reconciliation ---------------- */
+
+  function reconcileSelection() {
+    if (!state.snapshot) return;
+    if (state.mode !== "groups") return;
+
+    const groups = snapshotGroups();
+    if (!groups.some((group) => group.id === state.groupId)) {
+      state.groupId = groups.length ? groups[0].id : null;
+      state.groupItemKey = null;
+      state.groupShown = PAGE_ROWS;
+      state.previewKey = null;
+      state.previewName = null;
+    }
+    const keys = state.groupId ? groupKeys(state.groupId) : [];
+    if (!keys.includes(state.groupItemKey)) {
+      state.groupItemKey = keys.length ? keys[0] : null;
+      state.previewKey = null;
+      state.previewName = null;
+    }
+  }
+
+  function selectGroup(groupId) {
+    if (!state.snapshot) return;
+    state.groupId = groupId;
+    state.groupItemKey = null;
+    state.groupShown = PAGE_ROWS;
+    state.previewKey = null;
+    state.previewName = null;
+    state.notice = null;
+    reconcileSelection();
+    renderAll();
+  }
+
+  function selectItem(key) {
+    if (!key) return;
+    if (state.mode === "groups") {
+      state.groupItemKey = key;
+    } else {
+      state.requestItemKey = key;
+    }
+    state.previewKey = null;
+    state.previewName = null;
+    state.notice = null;
+    renderAll();
+  }
+
+  function setMode(mode) {
+    if (mode !== "groups" && mode !== "timeline") return;
+    if (state.mode === mode) return;
+    state.mode = mode;
+    state.notice = null;
+    state.previewKey = null;
+    state.previewName = null;
+    reconcileSelection();
+    renderAll();
+  }
+
+  function renderNoSessions(message) {
+    state.sessionId = null;
+    state.snapshot = null;
+    state.lastUpdated = null;
+    byId("session-title").textContent = "Context Lens";
+    byId("window-model").textContent = "";
+    byId("window-headline").textContent = "—";
+    byId("window-bar-note").textContent = "";
+    clear(byId("window-bar"));
+    clear(byId("window-legend"));
+    clear(byId("used-bar"));
+    clear(byId("group-tiles"));
+    clear(byId("pending-strip"));
+    byId("pending-strip").hidden = true;
+    byId("group-tiles").hidden = true;
+    byId("request-select").hidden = true;
+    byId("jump-latest").hidden = true;
+    byId("request-summary").hidden = true;
+    byId("mode-note").textContent = "";
+    clear(byId("inspector-crumb"));
+    emptyList(message);
+    renderEmptyPreview(message);
+    renderLiveStatus();
+  }
+
+  /* ---------------- bootstrap and events ---------------- */
+
+  async function bootstrap() {
+    const loaded = await loadSessions();
+    if (!loaded) {
+      renderNoSessions("Could not load OpenCode sessions.");
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get("session");
+    let chosen = null;
+    if (fromUrl && SESSION_RE.test(fromUrl)) chosen = fromUrl;
+    else if (state.defaultSession && SESSION_RE.test(state.defaultSession)) {
+      chosen = state.defaultSession;
+    } else if (state.sessions.length) chosen = state.sessions[0].id;
+
+    if (!chosen) {
+      renderNoSessions("No OpenCode sessions found.");
+      startPolling();
+      return;
+    }
+    await selectSession(chosen, { push: false });
+    startPolling();
+  }
+
+  async function retry() {
+    if (state.sessionsFailed || !state.sessionId) {
+      await bootstrap();
+    } else {
+      await refreshSnapshot(true);
+    }
+  }
+
+  function wireEvents() {
+    byId("session-select").addEventListener("change", (event) => {
+      if (event.target.value) selectSession(event.target.value, { push: true });
+    });
+    byId("refresh-button").addEventListener("click", () => refreshSnapshot(true));
+    byId("retry-button").addEventListener("click", () => retry());
+    byId("mode-switch").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-mode]");
+      if (button) setMode(button.dataset.mode);
+    });
+    for (const containerId of ["group-tiles", "used-bar"]) {
+      byId(containerId).addEventListener("click", (event) => {
+        const target = event.target.closest("[data-group]");
+        if (target) selectGroup(target.dataset.group);
+      });
+    }
+    byId("inspector-list").addEventListener("click", (event) => {
+      const more = event.target.closest('[data-action="show-more"]');
+      if (more) {
+        state.groupShown = Math.max(PAGE_ROWS, state.groupShown || PAGE_ROWS) + PAGE_ROWS;
+        renderInspector();
+        return;
+      }
+      const row = event.target.closest(".insp-row[data-key]");
+      if (row) selectItem(row.dataset.key);
+    });
+    byId("inspector-preview").addEventListener("click", (event) => {
+      const open = event.target.closest('[data-action="open-content"]');
+      if (open) openContentDialog();
+    });
+    byId("content-dialog-close").addEventListener("click", () => {
+      const dialog = byId("content-dialog");
+      if (dialog.open) dialog.close();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && state.sessionId) refreshSnapshot(false);
+    });
+  }
+
+  wireEvents();
+  bootstrap();
+})();

@@ -66,11 +66,11 @@ def get_json(url, method="GET"):
     try:
         with urllib.request.urlopen(request, timeout=5) as response:
             body = response.read().decode("utf-8")
-            return (
-                response.status,
-                dict(response.headers),
-                json.loads(body) if body else None,
-            )
+            try:
+                parsed = json.loads(body) if body else None
+            except json.JSONDecodeError:
+                parsed = body
+            return response.status, dict(response.headers), parsed
     except urllib.error.HTTPError as error:
         body = error.read().decode("utf-8")
         try:
@@ -187,9 +187,16 @@ def test_upstream_error_becomes_json_502(live_server):
     assert headers["Content-Type"].startswith("application/json")
 
 
-def test_static_missing_returns_404_json(live_server):
+def test_static_assets_served_with_security_headers(live_server):
     base, _, _, _ = live_server
-    status, headers, body = get_json(base + "/")
-    assert status == 404
-    assert "error" in body
-    assert headers["Content-Type"].startswith("application/json")
+    for path, content_type in (("/", "text/html"), ("/app.js", "text/javascript")):
+        status, headers, body = get_json(base + path)
+        assert status == 200
+        assert headers["Content-Type"].startswith(content_type)
+        assert "Context Lens" in body or "use strict" in body
+        assert "default-src 'self'" in headers["Content-Security-Policy"]
+        assert headers["X-Content-Type-Options"] == "nosniff"
+        assert headers["Referrer-Policy"] == "no-referrer"
+        assert headers["Cache-Control"] == "no-store"
+    status, _, body = get_json(base + "/")
+    assert status == 200 and 'id="window-bar"' in body

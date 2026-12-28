@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Context Lens</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2362a0f5'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%230f1115'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <div class="brand-name">Context Lens</div>
+        <div class="brand-sub">OpenCode context window</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <label class="session-picker">
+        <span>Session</span>
+        <select id="session-select" aria-label="Session"></select>
+      </label>
+      <span id="live-status" class="live-status loading">Connecting…</span>
+      <button id="refresh-button" class="ghost-btn" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <div id="error-banner" class="banner" role="alert" hidden>
+      <span id="error-message"></span>
+      <button id="retry-button" class="ghost-btn" type="button">Retry</button>
+    </div>
+
+    <section class="card overview" aria-label="Context window overview">
+      <div class="overview-head">
+        <div class="overview-title">
+          <h1 id="session-title">Context Lens</h1>
+          <div id="window-model" class="model-line"></div>
+        </div>
+        <div id="window-headline" class="headline num">—</div>
+      </div>
+
+      <div class="bar-label-row">
+        <strong>The whole window</strong>
+        <span id="window-bar-note" class="dim-note"></span>
+      </div>
+      <div id="window-bar" class="window-bar" role="img" aria-label="Whole context window"></div>
+      <div id="window-legend" class="window-legend"></div>
+
+      <div class="mode-row">
+        <div id="mode-switch" class="seg" role="group" aria-label="Used context line mode">
+          <button type="button" class="seg-btn on" data-mode="groups">Groups</button>
+          <button type="button" class="seg-btn" data-mode="timeline">Timeline</button>
+        </div>
+        <div id="mode-note" class="mode-note"></div>
+      </div>
+
+      <div id="line-row" class="line-row">
+        <div id="used-bar" class="used-bar" role="group" aria-label="Used context"></div>
+        <button id="pending-strip" class="pending-strip" type="button" hidden></button>
+      </div>
+      <div id="group-tiles" class="cat-tiles"></div>
+    </section>
+
+    <section class="card inspector" aria-label="Context inspector">
+      <div class="inspector-toolbar">
+        <div class="toolbar-left">
+          <select id="request-select" class="request-select" aria-label="Choose a request" hidden></select>
+          <button id="jump-latest" class="ghost-btn" type="button" hidden>Jump to latest</button>
+        </div>
+      </div>
+      <div id="request-summary" class="request-summary" hidden></div>
+      <div id="inspector-crumb" class="inspector-crumb"></div>
+      <div class="inspector-panes">
+        <div id="inspector-list" class="insp-panel insp-list"></div>
+        <div id="inspector-preview" class="insp-panel insp-preview"></div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="content-dialog" class="content-dialog">
+    <div class="dialog-head">
+      <strong>Full content</strong>
+      <button id="content-dialog-close" class="ghost-btn" type="button">Close</button>
+    </div>
+    <pre id="content-dialog-text"></pre>
+  </dialog>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
