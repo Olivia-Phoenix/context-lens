@@ -1,0 +1,78 @@
+# AGENTS.md — context-lens
+
+Read-only local viewer for an OpenCode V2 session's context window. Python 3.13
++ `uv`; stdlib-only HTTP server; vanilla-JS page with no build step. Local-only
+repo, no remote. Design and plan history live under `docs/superpowers/`
+(specs + plans; the approved design is
+`docs/superpowers/specs/2026-12-27-context-lens-design.md`).
+
+## Paths
+
+- `src/context_lens/opencode.py` — the **only** module that knows OpenCode API
+  paths and response wrappers. Every call is `opencode api get <path>` (resolved
+  through PATH/PATHEXT so `opencode.cmd` works on Windows); unwraps the `data`
+  envelope; validates shapes; raises `OpenCodeUnavailable` /
+  `OpenCodeProtocolError`. `is_valid_session_id` enforces
+  `^ses_[A-Za-z0-9]+$`.
+- `src/context_lens/model.py` — turns usage/raw/context responses into the
+  normalized snapshot (groups, bands, timeline requests, tokens, items, labels
+  for measured vs estimated numbers).
+- `src/context_lens/groups.py` — group classification; `content.py` — item
+  content selection/truncation; `timeline.py` — pure zoom/scroll/key-step
+  helpers.
+- `src/context_lens/server.py` — stdlib HTTP server (`ThreadingHTTPServer`),
+  JSON endpoints, static file serving, read-only caching/polling logic.
+- `src/context_lens/cli.py` — argparse entry point; default-session resolution
+  (`--session` → `$OPENCODE_SESSION_ID` → session whose directory matches cwd
+  → most recent); binds `127.0.0.1` (port 0 = free port) and opens the browser.
+- `src/context_lens/web/` — `index.html`, `styles.css`, `app.js` (UI),
+  `logic.js` (pure JS helpers, tested under `node --test`).
+- `tests/` — pytest suite (39 tests). `tests/js/logic.test.cjs` is the node
+  frontend-logic test, run from `tests/test_js_logic.py` (which skips when
+  `node` is absent — the gate script runs it explicitly so it cannot be
+  skipped silently).
+- `scripts/gate.py` — cross-platform gate: pytest + explicit node logic test,
+  both with timeouts.
+
+## Invariants — do not break
+
+1. **Read-only and local.** The tool only ever runs `opencode api get ...`
+   (never another verb) and only talks to the local OpenCode service and its
+   own `127.0.0.1` page. It never writes to OpenCode, never reads its
+   database/credentials/logs, and never talks to a model provider. Tests
+   assert the single-verb rule and the loopback bind.
+2. **One adapter owns the API.** Endpoint paths, query strings, response
+   envelopes and shape checks live only in `opencode.py`; every other module
+   consumes normalized data. The two `context/*` endpoints are experimental —
+   validate defensively, surface clear errors, never crash the server.
+3. **Session ids are validated** with `is_valid_session_id` before being put
+   in a URL or passed to the CLI.
+4. **Numbers trace to OpenCode's usage data.** Every displayed number either
+   comes from OpenCode's own usage data or is a derived estimate that is
+   explicitly labelled as such (`measured` vs `estimated`); never present an
+   estimate as measured.
+5. **Transcript content is never rendered as HTML.** It is shown as
+   preformatted text, truncated in the page with a notice and full content in
+   a dialog; no Markdown/HTML rendering, no highlighting (v1 non-goals in the
+   design).
+6. **No build step, no services, stdlib Python only.** The page is served
+   from `src/context_lens/web/`; `pyproject.toml` has no runtime dependencies.
+   Pure frontend logic stays in `web/logic.js` so `node --test` covers it.
+7. **Read-only viewer, not a manager.** Do not add editing, compaction,
+   model/agent switching, session management, direct SQLite access, or
+   non-goals from the design without a new spec.
+
+## Commands
+
+```powershell
+uv sync                                   # once
+uv run pytest -q                          # 39 tests (includes node logic test if node is on PATH)
+node --test tests/js/logic.test.cjs       # explicit frontend-logic test (requires node)
+uv run python scripts/gate.py             # gate: pytest + explicit node test, with timeouts
+uv run context-lens                       # default session; opens browser
+uv run context-lens --session ses_... --port 8765 --no-open
+```
+
+The gate (`scripts/gate.py`) exits non-zero if pytest fails, if `node` is
+missing, or if the node logic test fails; each subprocess has a timeout so a
+hang cannot stall the gate. Run it before claiming a change is verified.
