@@ -512,8 +512,14 @@ details.recent-extra > .recent-detail-section { margin-top: 8px; }
 .problems-toggle:hover { color: #ffb0bb; border-color: rgba(255, 138, 154, .68); }
 .problems-toggle.on { border-color: rgba(255, 138, 154, .68); background: rgba(255, 138, 154, .12); color: #ff9aa8; }
 .problems-panel { margin-bottom: 18px; padding: 16px 20px 14px; }
-.problems-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 9px; }
+.problems-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
+.problems-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; min-width: 0; }
 .problems-title { font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
+.problem-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.problem-filter { border: 1px solid var(--line); background: #151920; color: var(--muted); border-radius: 99px; padding: 3px 8px; font: inherit; font-size: 11px; cursor: pointer; }
+.problem-filter:hover { color: var(--text); }
+.problem-filter.on { color: #eaf1fb; border-color: #4a6fa5; background: #1e2c42; }
+.problems-empty { padding: 12px 8px; color: var(--dim); font-size: 12px; }
 .problems-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
 .problem-row { display: block; width: 100%; text-align: left; border: 1px solid transparent; border-radius: 9px; background: #11151c; color: inherit; font: inherit; padding: 7px 9px; cursor: pointer; }
 .problem-row:hover { background: #181c24; }

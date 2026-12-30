@@ -18,6 +18,7 @@
     snapshot: null,
     mode: "timeline",
     problemKey: null,
+    problemFilter: "truncations",
     showProblems: false,
     groupId: null,
     groupItemKey: null,
@@ -1776,11 +1777,13 @@
   function renderProblems() {
     const section = byId("problems");
     const summary = byId("problems-summary");
+    const filters = byId("problems-filters");
     const list = byId("problems-list");
     const toggle = byId("problems-toggle");
-    if (!section || !summary || !list) return;
+    if (!section || !summary || !filters || !list) return;
     clear(list);
     clear(summary);
+    clear(filters);
     const problems =
       state.snapshot && Array.isArray(state.snapshot.problems)
         ? state.snapshot.problems
@@ -1819,10 +1822,44 @@
       fmtTokens(tokens) +
       " tokens · " +
       Logic.formatBytes(bytes);
-    if (!problems.some((problem) => problem.itemKey === state.problemKey)) {
-      state.problemKey = problems[0].itemKey;
+    const truncations = problems.filter((problem) => problem.truncated);
+    const failures = problems.filter((problem) => problem.failed);
+    const filterDefs = [
+      ["truncations", "Truncations", truncations.length],
+      ["failed", "Failed", failures.length],
+      ["off", "Off", null],
+    ];
+    for (const [key, label, count] of filterDefs) {
+      const button = el(
+        "button",
+        "problem-filter",
+        count === null ? label : label + " (" + count + ")"
+      );
+      button.type = "button";
+      button.dataset.problemFilter = key;
+      const on = key === "off" ? !state.showProblems : key === state.problemFilter;
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-pressed", on ? "true" : "false");
+      button.addEventListener("click", () => {
+        if (key === "off") {
+          state.showProblems = false;
+        } else {
+          state.problemFilter = key;
+          state.showProblems = true;
+        }
+        renderProblems();
+      });
+      filters.append(button);
     }
-    for (const problem of problems) {
+    const rows = state.problemFilter === "failed" ? failures : truncations;
+    if (rows.length && !rows.some((row) => row.itemKey === state.problemKey)) {
+      state.problemKey = rows[0].itemKey;
+    }
+    if (!rows.length) {
+      list.append(el("div", "problems-empty", "No matching tool calls."));
+      return;
+    }
+    for (const problem of rows) {
       const row = el("button", "problem-row");
       row.type = "button";
       row.dataset.itemKey = problem.itemKey;

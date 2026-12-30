@@ -166,7 +166,13 @@ def test_timeline_is_default_and_subagents_is_the_last_block():
 
 def test_problems_panel_hooks_exist():
     html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
-    for hook in ("problems", "problems-summary", "problems-list", "problems-toggle"):
+    for hook in (
+        "problems",
+        "problems-summary",
+        "problems-list",
+        "problems-filters",
+        "problems-toggle",
+    ):
         assert f'id="{hook}"' in html, hook
     js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
     for name in (
@@ -175,8 +181,12 @@ def test_problems_panel_hooks_exist():
         "state.snapshot.problems",
         "function openProblem(problem)",
         "state.problemKey",
-        "state.showProblems",
+        "state.problemFilter",
+        'problemFilter: "truncations"',
         "showProblems: false",
+        '["truncations", "Truncations"',
+        '["failed", "Failed"',
+        '["off", "Off"',
         'byId("problems-toggle").addEventListener("click"',
         "section.hidden = !state.showProblems",
         "problem.requestKey",
@@ -190,6 +200,9 @@ def test_problems_panel_hooks_exist():
         ".problems-toggle {",
         ".problems-toggle.on {",
         ".problems-panel {",
+        ".problem-filters {",
+        ".problem-filter {",
+        ".problem-filter.on {",
         ".problem-row {",
         ".problem-tag.failed {",
         ".problem-tag.truncated {",
