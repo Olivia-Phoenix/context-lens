@@ -1,0 +1,414 @@
+\documentclass[11pt,a4paper]{article}
+\input{templates/preamble.tex}
+
+\hypersetup{
+  pdftitle={Context Lens User Guide},
+  pdfsubject={Using the Context Lens OpenCode context-window viewer}
+}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Context Lens User Guide}\\[0.35em]
+{\Large Read-only viewer for an OpenCode session's context window}\\[0.7em]
+{\normalsize Version 0.1 \quad$\cdot$\quad \today}
+\end{center}
+
+\vspace{0.4em}
+
+\section*{Summary}
+\addcontentsline{toc}{section}{Summary}
+Context Lens is a local, read-only browser view of one OpenCode V2 session's
+context window. It shows where the tokens went, which requests changed the
+window, the exact text of each context item, subagent attribution, compaction
+checkpoints, and tool calls that failed or were truncated. This guide covers
+installation, the command line, every part of the page, and the export and
+diff commands.
+
+\tableofcontents
+\newpage
+
+\section{Overview}
+
+Context Lens asks the local OpenCode service only for the data it needs, using
+the \env{opencode api get} command. It never writes to OpenCode, never opens
+OpenCode's database or credentials, and never calls a model provider. The web
+page is served from \file{http://127.0.0.1} on a local port and refreshes by
+polling every two seconds.
+
+\subsection{What it is good for}
+\begin{itemize}
+  \item Seeing how much of the model window is used, what is left before
+        compaction, and how the window changed request by request.
+  \item Understanding which groups and individual items occupy the window, and
+        reading the exact text behind each item.
+  \item Attributing child sessions (subagents) and their token/cost totals to
+        the parent session.
+  \item Finding failed and truncated tool calls and jumping straight to the
+        request and item where they occurred.
+  \item Inspecting compaction checkpoints: the summary plus a structured
+        explorer for the retained recent messages and tool calls.
+  \item Exporting a snapshot and diffing two exports over time.
+\end{itemize}
+
+\subsection{What it does not do}
+\begin{itemize}
+  \item It does not edit, compact, delete, or manage sessions, and it does not
+        switch models or agents.
+  \item It does not replace OpenCode's own transcript; it is a diagnostic
+        viewer over OpenCode's usage, raw-context, and context responses.
+  \item It does not reconstruct a repository from a transcript; exports and
+        previews contain transcript text only.
+\end{itemize}
+
+\section{Installation}
+
+\subsection{Prerequisites}
+\begin{itemize}
+  \item OpenCode V2 installed with its local service reachable, and the
+        \env{opencode} command on \env{PATH} (or pass \opt{-{}-opencode}).
+  \item Python 3.13 and \env{uv}.
+  \item \env{node} is needed only for the explicit frontend logic test and the
+        gate script, not for running the viewer.
+\end{itemize}
+
+\subsection{Install the global command}
+From the repository root:
+
+\begin{verbatim}
+uv run python scripts/install.py
+\end{verbatim}
+
+The installer wraps \env{uv tool install --force} and verifies the installed
+\cmd{-{}-help} runs. It prints the installed shim location (normally the
+\env{uv} tool bin directory, often \file{~/.local/bin}) and exits non-zero on
+any failure. Useful variants:
+
+\begin{verbatim}
+uv run python scripts/install.py --editable
+uv run python scripts/install.py --uninstall
+uv run python scripts/install.py --repo C:\path\to\context-lens
+\end{verbatim}
+
+\opt{-{}-editable} links the installed command to the working tree for
+development. \opt{-{}-uninstall} removes the tool. \opt{-{}-repo PATH} and
+\opt{-{}-uv PATH} let you install from another checkout or use a specific
+\env{uv} executable.
+
+If reinstallation fails with an access-denied error on Windows, stop any
+running \env{context-lens} process and retry; the running executable can lock
+the files being replaced.
+
+\section{Running Context Lens}
+
+\subsection{Start the viewer}
+\begin{verbatim}
+context-lens
+context-lens --session ses_abc123 --port 8765 --no-open
+uv run context-lens
+\end{verbatim}
+
+The default command picks a session, starts a local HTTP server on
+\file{127.0.0.1}, prints the URL, and opens it in the default browser unless
+\opt{-{}-no-open} is given. Press \key{Ctrl+C} to stop the server.
+
+\subsection{Session resolution}
+The session is chosen in this order:
+\begin{enumerate}
+  \item the \opt{-{}-session ID} option, if given;
+  \item the \env{OPENCODE_SESSION_ID} environment variable;
+  \item the most recently updated session whose directory matches the current
+        working directory;
+  \item otherwise the most recent session returned by OpenCode.
+\end{enumerate}
+
+Session IDs must match \file{ses_[A-Za-z0-9]+}.
+
+\subsection{Options}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Option} & \textbf{Meaning} \\
+\midrule
+\opt{-{}-session ID} & Session ID to show. Default: environment, working
+directory match, then most recent session. \\
+\opt{-{}-port N} & Local port to bind (default \texttt{0}: choose a free port).
+Must be 0--65535. \\
+\opt{-{}-no-open} & Do not open the browser automatically. \\
+\opt{-{}-opencode PATH} & Path to the \env{opencode} CLI (default
+\env{opencode}). \\
+\bottomrule
+\end{tabularx}
+
+\section{Tour of the viewer}
+
+\subsection{Top bar}
+The top bar contains the session picker, live status, the Problems toggle, and
+the Refresh button.
+\begin{itemize}
+  \item \textbf{Session picker} lists root sessions only. A child session is
+        listed when it is the current session, so the picker always shows where
+        you are. Subagent child sessions are normally reached from the
+        Subagents panel.
+  \item \textbf{Live status} shows the last successful refresh time. It turns
+        stale if a refresh fails while older data is still shown, and offline
+        if no data could be loaded.
+  \item \textbf{Refresh} forces an immediate fetch from OpenCode.
+  \item \textbf{Problems (N)} appears in red when the current session has
+        failed or truncated tool calls. The panel is collapsed by default;
+        click the button to expand or collapse it.
+\end{itemize}
+
+\subsection{Overview and the whole-window bar}
+The overview card shows the session title, model, and the window headline
+(used / limit and percentage). The whole-window bar visualizes measured usage,
+estimated headroom, output reserve, and the compaction trigger, with a
+compact legend underneath. \textbf{Free until compaction} is the remaining
+space before the trigger.
+
+The mode switch below the bar selects how the used context is displayed:
+\textbf{Timeline} (the default) or \textbf{Groups}. Switching session resets
+the mode to Timeline.
+
+\subsection{Timeline mode}
+Timeline shows one band per model request, oldest on the left and newest on the
+right; band widths are proportional to how much context each request added.
+Click a band to inspect that request. Negative-delta requests (reductions) are
+markers without positive width. A pending strip on the right, when present,
+shows the estimated next request.
+
+Controls:
+\begin{itemize}
+  \item \key{-{}-} / \key{+} buttons change zoom; \textbf{Fit} resets to fit.
+  \item \key{Ctrl+wheel} zooms around the pointer.
+  \item \key{Left} / \key{Right} (or \key{[} / \key{]}) step between requests
+        when the timeline has focus and the page is not typing in an input.
+  \item \textbf{Jump to latest} clears a pinned request and returns to the
+        newest request.
+  \item The request selector lists requests by sequence number, delta, and
+        title/label; choosing one pins it in the inspector.
+\end{itemize}
+
+The request summary shows the sequence number, title/label, token change,
+prompt size after the request, and total bytes of the items added by the
+selected request.
+
+\subsection{Groups mode}
+Groups shows a tile for each context category (Tool results, Instruction
+files, Skills, System \& tools, Chat \& reasoning, Compaction, and Other when
+present). Click a tile to filter the inspector list to that group. Tile and
+row token counts are estimates scaled to the measured prompt, and are labeled
+as estimates.
+
+\subsection{Inspector}
+The inspector is split into a list on the left and a preview on the right.
+
+\paragraph{Timeline inspector.}
+The list shows items added by the selected request, sorted by event tokens.
+Each row shows the item name, token estimate, a type/label line, and a small
+bar. The header shows the request sequence, token total, and total bytes. The
+preview shows the selected item's title, semantic chip, tokens, exact byte
+size, share estimate, subtitle, and content.
+
+\paragraph{Groups inspector.}
+The list shows all items in the selected group sorted by token count, with a
+\textbf{Show more} control when there are more than 100 rows. The preview works
+the same way as in Timeline mode.
+
+\paragraph{Item kinds and colors.}
+Inside the Chat \& reasoning group, user input is blue and labeled
+``Your input'', agent reasoning is violet and labeled ``Agent reasoning'',
+and ordinary assistant text is pink and labeled ``Agent text''. Tool and
+system items keep their group colors. Compaction checkpoints are labeled
+``Compaction checkpoint''.
+
+\paragraph{Reading content.}
+The preview shows up to the first 262,144 characters of an item and notes
+``Showing the first 256 KiB of this item'' if capped. \textbf{Open full
+content} opens a dialog with the loaded text. Transcript text is always
+rendered as preformatted text, never as HTML or Markdown; HTML, scripts and
+similar content are shown literally. \textbf{Content unavailable for this
+item} means the adapter found no readable text for that item.
+
+\paragraph{Back to parent.}
+When viewing a child session, a \textbf{Back to: \textit{parent title}} button
+appears at the left of the inspector toolbar (or ``Back to parent context'' if
+the parent title is unavailable). Clicking it switches to the parent session.
+
+\subsection{Problems panel}
+The Problems card sits between the overview and the inspector. It is collapsed
+by default; the red \textbf{Problems (N)} button in the top bar is both the
+indicator and the expand/collapse control. If a session has no failed or
+truncated tool calls, the button and panel are hidden.
+
+The summary line reports the total number of problem calls, how many failed and
+how many were truncated, and the estimated tokens and exact bytes of the
+affected items. The filter row contains:
+\begin{itemize}
+  \item \textbf{Truncations (N)}: calls with truncation metadata or a
+        truncation marker; this is the default filter.
+  \item \textbf{Failed (N)}: calls with error status/error details or a
+        non-zero shell exit code.
+  \item \textbf{Clear filters}: show all problem calls, failed and truncated
+        together.
+  \item \textbf{X} (far right): turn the panel off (same as collapsing it);
+        the top-bar button reopens it with the last filter remembered.
+\end{itemize}
+
+Each row has a \textbf{failed} and/or \textbf{truncated} tag, the tool name,
+the item's title, token and byte counts, the reasons, and the request sequence.
+Reasons are taken from structured data where possible:
+\file{status: error}, \file{exit N}, \file{metadata: truncated}, and the
+recognized text markers \file{Output truncated}, \file{Results truncated}, and
+\file{[truncated]}.
+
+Click a row to inspect the problem. Context Lens switches to Timeline mode,
+pins the request that contains the call, selects the item in the inspector
+list, loads its preview, and scrolls the inspector into view.
+
+\subsection{Subagents panel}
+The Subagents card is the lowest card on the page and appears only when the
+session has child sessions. The summary line shows the number of child
+sessions, fresh tokens (input + output + reasoning), cache read tokens, cost
+when present, and a per-agent count such as \file{agents: general x3}. Each row
+shows the agent, child title, token total, and depth for grandchildren.
+Clicking a row switches to that child session; use \textbf{Back to parent} to
+return.
+
+\subsection{Compaction checkpoints}
+Compaction checkpoints appear in the Compaction group. The preview shows two
+labelled boxes:
+\begin{itemize}
+  \item \textbf{Summary}: the checkpoint's summary text.
+  \item \textbf{Recent messages}: an explorer for the retained recent
+        transcript, parsed into \file{[User]}, \file{[Assistant]},
+        \file{[Assistant tool call]}, and \file{[Tool result]} events.
+\end{itemize}
+
+The Recent messages explorer pairs each assistant tool call with its following
+tool result. Filters show All, Messages (user and assistant text), Tool calls,
+or Tool results, with counts; the search box filters by text, tool name,
+arguments, or results. Selecting a row shows the full message, or for tool
+pairs the tool call and result. Tool calls show JSON arguments pretty-printed
+when valid, a collapsible raw call text, and the result text; results with a
+truncation marker get a \textbf{truncated} tag. \textbf{Raw text} switches back
+to the original unparsed section; \textbf{Explorer} returns. If the text does
+not match the expected marker format, the raw text box is shown directly.
+
+\section{Understanding the numbers}
+
+\paragraph{Measured versus estimated.}
+Numbers that come from OpenCode's usage data are shown as measured. When the
+provider reports only an estimated total, or when token shares are allocated
+across items/groups, the page labels the result as estimated. The window
+headline and compaction trigger distinguish these cases.
+
+\paragraph{Token allocation.}
+OpenCode reports context buckets and request deltas, not exact per-item token
+counts for every item. Context Lens distributes the reported tokens across
+groups and items by their raw token weights using exact largest-remainder
+allocation, so totals match the reported totals while per-item values remain
+estimates. Request event tokens are allocated the same way from the request's
+added tokens.
+
+\paragraph{Bytes, characters and shares.}
+\file{chars} is the raw part's reported character count. \file{bytes} is the
+exact UTF-8 byte length of the extracted text (or unavailable when no text
+could be extracted). The UI's byte totals use these UTF-8 bytes. Share
+percentages are estimates relative to the selected request's addition or the
+whole measured context, as labeled.
+
+\section{Export and diff}
+
+\subsection{Export}
+\begin{verbatim}
+context-lens export --session ses_abc123 --out session.json
+context-lens export --session ses_abc123
+context-lens export --session ses_abc123 --out -
+\end{verbatim}
+With no \opt{-{}-out} (or \opt{-{}-out -}), the JSON export is written to
+standard output. \opt{-{}-opencode PATH} selects the CLI. An export document has
+\file{format: "context-lens-export"}, \file{version: 1}, \file{exportedAt},
+\file{session}, \file{snapshot} (including subagents and problems), and
+\file{contents}. Exports contain transcript text: store them only where
+appropriate and delete temporary files when finished.
+
+\subsection{Diff}
+\begin{verbatim}
+context-lens diff old.json new.json
+context-lens diff --json old.json new.json
+\end{verbatim}
+The text diff summarizes the window delta, changed groups, added/removed/changed
+items (including content changes and group moves), request changes, and subagent
+changes. \opt{-{}-json} emits the same diff as machine-readable JSON. Diffing
+needs no running OpenCode service and no session access; it only reads the two
+export files. Invalid or mismatched files are rejected.
+
+\section{Troubleshooting}
+
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.38\textwidth}X@{}}
+\toprule
+\textbf{Symptom} & \textbf{Cause and fix} \\
+\midrule
+\file{OpenCode CLI not found} / offline banner & \env{opencode} is not on
+\env{PATH} or the service is unavailable. Install OpenCode V2, make
+\env{opencode} reachable, or pass \opt{-{}-opencode}. Click \textbf{Retry} or
+\textbf{Refresh}. \\
+\file{cannot listen on 127.0.0.1:...} & The requested port is in use. Omit
+\opt{-{}-port} to choose a free port, or choose another port number. \\
+\file{Invalid OpenCode session id} & \opt{-{}-session} must match
+\file{ses_[A-Za-z0-9]+}. Use the picker in the page or \texttt{export} to find
+a valid ID. \\
+\file{install: Access is denied} on Windows & A running
+\env{context-lens} process is locking its files. Stop it, then rerun
+\file{scripts/install.py}. \\
+\file{That request is no longer in the active epoch} & The selected request
+disappeared after a session update (for example after compaction). The viewer
+falls back to the latest request. \\
+\file{Content unavailable for this item} & No text could be extracted for the
+item, or the item is an attachment/unsupported content type. \\
+Preview is capped & The item exceeds 262,144 characters. Use \textbf{Open full
+content} to view the loaded text; the stored content itself is capped at that
+limit. \\
+\file{No matching tool calls} in Problems & The active filter has no matches.
+Use \textbf{Clear filters} or switch to Truncations/Failed. \\
+\file{export: no session found} & No session matched and no
+\env{OPENCODE_SESSION_ID} was set. Pass \opt{-{}-session ID} explicitly. \\
+\bottomrule
+\end{tabularx}
+
+\section{Privacy, limits and license}
+
+\begin{itemize}
+  \item \textbf{Local and read-only.} The tool binds to \env{127.0.0.1}, talks
+        only to OpenCode and its own page, and only runs the read-only
+        \env{opencode api get} form. It never writes to OpenCode or contacts a
+        model provider.
+  \item \textbf{Transcript content stays raw.} Content is rendered via text
+        nodes and preformatted blocks; no HTML/Markdown rendering or
+        highlighting is performed.
+  \item \textbf{History limits.} The viewer sees the sessions returned by
+        OpenCode's session list (up to 100) and the current context/usage
+        responses. It does not read OpenCode's database or recover history that
+        OpenCode no longer exposes.
+  \item \textbf{Exports are sensitive.} Export files contain transcript text.
+        Treat them as sensitive local artifacts; the tool writes only to the
+        path you name (or stdout).
+  \item \textbf{Experimental upstream endpoints.} The usage and raw-context
+        responses come from OpenCode's experimental context endpoints; the
+        viewer validates them defensively and reports clear errors if the shape
+        changes.
+  \item \textbf{License.} Context Lens is distributed under the MIT + NO CLAUDE
+        License (MITNC-1.0); see the \file{LICENSE} file in the repository.
+\end{itemize}
+
+\section{See also}
+\begin{itemize}
+  \item Repository overview and quick commands: \file{README.md}.
+  \item Design and plans: \file{docs/superpowers/specs/} and
+        \file{docs/superpowers/plans/}.
+  \item Maintenance notes and invariants: \file{AGENTS.md}.
+  \item Build this guide: \file{docs/build.ps1} (requires TeX Live with
+        \env{latexmk} and \env{pdflatex}).
+\end{itemize}
+
+\end{document}

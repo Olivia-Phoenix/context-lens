@@ -3,3 +3,11 @@ __pycache__/
 .venv/
 .pytest_cache/
 *.egg-info/
+docs/**/*.aux
+docs/**/*.fdb_latexmk
+docs/**/*.fls
+docs/**/*.log
+docs/**/*.out
+docs/**/*.toc
+docs/**/*.synctex.gz
+

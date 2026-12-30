@@ -1,0 +1,56 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble.tex}
+
+\hypersetup{
+  pdftitle={User Guide Template},
+  pdfsubject={Template for Context Lens user-facing documentation}
+}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries User Guide Template}\\[0.35em]
+{\Large Context Lens}\\[0.7em]
+{\normalsize Version 0.1 \quad$\cdot$\quad \today}
+\end{center}
+
+\vspace{0.4em}
+
+\section*{Summary}
+\addcontentsline{toc}{section}{Summary}
+One paragraph: what the document covers, who it is for, and what the reader can
+do after reading it. Keep it under 120 words.
+
+\tableofcontents
+\newpage
+
+\section{Overview}
+What the software does and does not do. Name the boundary explicitly: what is
+in scope for this guide, and what belongs to another document.
+
+\section{Installation}
+Prerequisites, the install command, and how to confirm it worked.
+
+\begin{verbatim}
+uv sync
+uv run context-lens --help
+\end{verbatim}
+
+\section{Quick start}
+A minimal end-to-end example. Every command in this section should be
+copy-pasteable.
+
+\section{Command reference}
+For each command, give the usage line, a table of options, and one example.
+
+\section{Configuration}
+Environment variables, files, and defaults. Prefer a table when there are more
+than three settings.
+
+\section{Troubleshooting}
+The errors a user is most likely to meet, what they mean, and what to do.
+
+\section{See also}
+Links to the design document, the implementation plan, and the project status.
+
+\end{document}

@@ -98,6 +98,12 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
   locates the installed shim via `uv tool dir --bin`, verifies it with
   `context-lens --help`, and exits non-zero on any failure. Tested with a fake
   runner in `tests/test_install.py`.
+- `docs/` — user-facing documentation in LaTeX, built to PDF and committed:
+  `docs/user-guide.tex` -> `docs/user-guide.pdf`; shared `docs/templates/preamble.tex`
+  and skeleton `docs/templates/userguide.tex`; `docs/build.ps1` builds/checks
+  with `latexmk` (TeX Live). Do not add hand-maintained Markdown user guides.
+- `LICENSE` — MIT + NO CLAUDE License (MITNC-1.0), copied from the workspace
+  standard.
 
 ## Invariants — do not break
 
@@ -150,6 +156,8 @@ uv run context-lens --session ses_... --port 8765 --no-open
 uv run context-lens export --session ses_... --out session.json   # JSON export (or stdout)
 uv run context-lens diff old.json new.json                        # text diff
 uv run context-lens diff --json old.json new.json                 # machine-readable diff
+.\docs\build.ps1                           # build docs PDFs (requires TeX Live/latexmk)
+.\docs\build.ps1 -Check                    # verify committed PDFs are current
 ```
 
 The gate (`scripts/gate.py`) exits non-zero if pytest fails, if `node` is

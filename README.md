@@ -46,4 +46,12 @@ Exports contain transcript text: keep them local and clean up temporary exports.
 uv run pytest -q
 ```
 
-Design: `docs/superpowers/specs/2026-12-27-context-lens-design.md`.
+## Documentation
+
+End-user guide: `docs/user-guide.pdf` (LaTeX source `docs/user-guide.tex`;
+rebuild with `.\docs\build.ps1`). Design:
+`docs/superpowers/specs/2026-12-27-context-lens-design.md`.
+
+## License
+
+MIT + NO CLAUDE License (MITNC-1.0); see `LICENSE`.

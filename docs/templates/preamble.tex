@@ -1,0 +1,42 @@
+% Shared preamble for Context Lens user-facing documentation.
+% Usage: \documentclass[11pt,a4paper]{article}
+%        \input{templates/preamble.tex}   % or preamble.tex from templates/
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{parskip}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{longtable}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{itemsep=0.15em, topsep=0.35em}
+\setlength{\parskip}{0.5em}
+\setlength{\emergencystretch}{1em}
+\renewcommand{\tabularxcolumn}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape Context Lens}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\titleformat{\section}{\Large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.5em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{0.5em}{}
+
+% Inline helpers. Use \opt{-{}-flag} so the double hyphen does not ligate.
+\newcommand{\cmd}[1]{\texttt{context-lens\ #1}}
+\newcommand{\opt}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\env}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\key}[1]{\texttt{#1}}
+
+\setcounter{tocdepth}{2}
