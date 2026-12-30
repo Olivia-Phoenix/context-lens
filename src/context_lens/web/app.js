@@ -1827,8 +1827,8 @@
     const filterDefs = [
       ["truncations", "Truncations", truncations.length],
       ["failed", "Failed", failures.length],
-      ["off", "Off", null],
       ["all", "Clear filters", null],
+      ["off", "\u2715", null],
     ];
     for (const [key, label, count] of filterDefs) {
       const button = el(
@@ -1837,6 +1837,11 @@
         count === null ? label : label + " (" + count + ")"
       );
       if (key === "all") button.classList.add("problem-filter-clear");
+      if (key === "off") {
+        button.classList.add("problem-filter-off");
+        button.setAttribute("aria-label", "Turn Problems panel off");
+        button.title = "Turn Problems panel off";
+      }
       button.type = "button";
       button.dataset.problemFilter = key;
       const on = key === "off" ? !state.showProblems : key === state.problemFilter;
