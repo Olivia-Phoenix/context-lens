@@ -6,8 +6,17 @@ build-backend = "hatchling.build"
 name = "context-lens"
 version = "0.1.0"
 description = "Read-only OpenCode context window visualizer"
+readme = "README.md"
+license = "LicenseRef-MITNC-1.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Olivia Richer", email = "oliviaphoenix1@outlook.com" }]
 requires-python = ">=3.13"
 dependencies = []
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+]
 
 [project.scripts]
 context-lens = "context_lens.cli:main"

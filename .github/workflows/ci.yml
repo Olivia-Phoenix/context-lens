@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Sync dependencies
+        run: uv sync --locked
+      - name: Run gate (pytest + node logic test)
+        run: uv run python scripts/gate.py
+
+  docs:
+    name: Docs build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install TeX Live
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            latexmk lmodern texlive-fonts-recommended \
+            texlive-latex-base texlive-latex-extra texlive-latex-recommended
+      - name: Build docs
+        shell: pwsh
+        run: ./docs/build.ps1
+      - name: Check docs are current
+        shell: pwsh
+        run: ./docs/build.ps1 -Check

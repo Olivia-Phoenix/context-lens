@@ -1,10 +1,9 @@
 # AGENTS.md — context-lens
 
 Read-only local viewer for an OpenCode V2 session's context window. Python 3.13
-+ `uv`; stdlib-only HTTP server; vanilla-JS page with no build step. Local-only
-repo, no remote. Design and plan history live under `docs/superpowers/`
-(specs + plans; the approved design is
-`docs/superpowers/specs/2026-12-27-context-lens-design.md`).
++ `uv`; stdlib-only HTTP server; vanilla-JS page with no build step. The
+project is public on GitHub; design and planning notes are kept outside the
+public repository (the `docs/superpowers/` directory is gitignored).
 
 ## Paths
 

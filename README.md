@@ -49,8 +49,7 @@ uv run pytest -q
 ## Documentation
 
 End-user guide: `docs/user-guide.pdf` (LaTeX source `docs/user-guide.tex`;
-rebuild with `.\docs\build.ps1`). Design:
-`docs/superpowers/specs/2026-12-27-context-lens-design.md`.
+rebuild with `.\docs\build.ps1`).
 
 ## License
 

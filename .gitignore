@@ -3,6 +3,10 @@ __pycache__/
 .venv/
 .pytest_cache/
 *.egg-info/
+dist/
+build/
+.superpowers/
+docs/superpowers/
 docs/**/*.aux
 docs/**/*.fdb_latexmk
 docs/**/*.fls
@@ -10,4 +14,7 @@ docs/**/*.log
 docs/**/*.out
 docs/**/*.toc
 docs/**/*.synctex.gz
+*.export.json
+/session*.json
+/export*.json
 
