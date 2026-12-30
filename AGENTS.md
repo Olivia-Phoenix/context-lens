@@ -46,7 +46,7 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
   `logic.js` (pure JS helpers, tested under `node --test`). `renderSubagents`
   shows the snapshot's `subagents` attribution (summary + per-child rows,
   textContent only).
-- `tests/` — pytest suite (56 tests). `tests/js/logic.test.cjs` is the node
+- `tests/` — pytest suite (65 tests). `tests/js/logic.test.cjs` is the node
   frontend-logic test, run from `tests/test_js_logic.py` (which skips when
   `node` is absent — the gate script runs it explicitly so it cannot be
   skipped silently).
@@ -60,6 +60,12 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
   personal data into them.
 - `scripts/gate.py` — cross-platform gate: pytest + explicit node logic test,
   both with timeouts.
+- `scripts/install.py` — global command installer wrapping `uv tool install
+  --force` (flags: `--editable`, `--uninstall`, `--repo PATH`, `--uv PATH`).
+  Starts no server and never touches OpenCode; it only runs `uv tool ...`,
+  locates the installed shim via `uv tool dir --bin`, verifies it with
+  `context-lens --help`, and exits non-zero on any failure. Tested with a fake
+  runner in `tests/test_install.py`.
 
 ## Invariants — do not break
 
@@ -101,7 +107,9 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
 
 ```powershell
 uv sync                                   # once
-uv run pytest -q                          # 56 tests (includes node logic test if node is on PATH)
+uv run pytest -q                          # 65 tests (includes node logic test if node is on PATH)
+uv run python scripts/install.py          # install `context-lens` as a uv tool (global command)
+uv run python scripts/install.py --uninstall   # remove the installed tool
 UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py   # regenerate golden outputs (review diff)
 node --test tests/js/logic.test.cjs       # explicit frontend-logic test (requires node)
 uv run python scripts/gate.py             # gate: pytest + explicit node test, with timeouts

@@ -4,6 +4,18 @@ Read-only local viewer for an OpenCode session's context window.
 
 Prerequisites: OpenCode V2 installed with its local service available; Python 3.13 and `uv`.
 
+## Install (global `context-lens` command)
+
+```powershell
+uv run python scripts/install.py             # install into uv's tool bin (~/.local/bin)
+uv run python scripts/install.py --editable  # editable install for development
+uv run python scripts/install.py --uninstall # remove it
+```
+
+The installer wraps `uv tool install --force` and verifies the installed
+`context-lens --help` runs. After installing, `context-lens` works from any
+directory.
+
 ## Run
 
 ```powershell
