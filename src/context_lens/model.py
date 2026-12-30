@@ -259,6 +259,27 @@ def _content_id(text: str | None) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
+def _item_kind(part: dict) -> str:
+    """Semantic kind of a context item: user / reasoning / assistant / tool / system."""
+    slot = part.get("slot")
+    role = part.get("role") if isinstance(part.get("role"), str) else ""
+    category = part.get("category") if isinstance(part.get("category"), str) else ""
+    ref = _dict(part.get("ref"))
+    if slot in ("system", "tools") or role in ("system", "tools"):
+        return "system"
+    if role == "user":
+        return "user"
+    if role in ("assistant", "tool"):
+        if category == "reasoning" or ref.get("name") == "reasoning":
+            return "reasoning"
+        if role == "tool" or ref.get("toolName"):
+            return "tool"
+        return "assistant"
+    if role:
+        return role
+    return "other"
+
+
 def _subtitle(part: dict) -> str:
     ref = _dict(part.get("ref"))
     role = part.get("role") if isinstance(part.get("role"), str) else ""
@@ -388,6 +409,7 @@ def build_snapshot(
         items[key] = {
             "key": key,
             "groupId": item_group[index],
+            "kind": _item_kind(part),
             "name": str(title) if title not in (None, "") else "(untitled)",
             "subtitle": _subtitle(part),
             "tokens": group_item_tokens.get(index, 0),

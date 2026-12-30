@@ -110,6 +110,28 @@
     return previousKey !== currentKey || currentKey === null;
   }
 
+  // Per-kind item colors: the user's own input and the agent's reasoning get
+  // their own colors inside the shared "Chat & reasoning" group.
+  const KIND_COLORS = {
+    user: "#5fb3ff",
+    reasoning: "#b58cff",
+  };
+
+  function itemColor(item, fallback) {
+    const kind = item && item.kind;
+    if (kind && Object.prototype.hasOwnProperty.call(KIND_COLORS, kind)) {
+      return KIND_COLORS[kind];
+    }
+    return fallback || null;
+  }
+
+  function itemKindLabel(kind, fallback) {
+    if (kind === "user") return "Your input";
+    if (kind === "reasoning") return "Agent reasoning";
+    if (kind === "assistant") return "Agent text";
+    return fallback || "Context";
+  }
+
   // Session picker list: root sessions only (subagent sessions are reached by
   // clicking them in the Subagents panel), plus the current session when it is
   // itself a child so the picker always shows where you are.
@@ -132,6 +154,9 @@
   }
 
   return {
+    KIND_COLORS: KIND_COLORS,
+    itemColor: itemColor,
+    itemKindLabel: itemKindLabel,
     visibleSessions: visibleSessions,
     contentCacheKey: contentCacheKey,
     timelineLayout: timelineLayout,

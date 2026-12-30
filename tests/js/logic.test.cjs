@@ -114,6 +114,25 @@ test("shouldRevealSelection only when the effective item changes", () => {
   assert.equal(logic.shouldRevealSelection("a", null), true);
 });
 
+test("itemColor and itemKindLabel distinguish user input from agent reasoning", () => {
+  assert.equal(logic.itemColor({ kind: "user" }, "#fb7b8f"), logic.KIND_COLORS.user);
+  assert.equal(
+    logic.itemColor({ kind: "reasoning" }, "#fb7b8f"),
+    logic.KIND_COLORS.reasoning
+  );
+  assert.notEqual(logic.KIND_COLORS.user, logic.KIND_COLORS.reasoning);
+  assert.equal(logic.itemColor({ kind: "assistant" }, "#fb7b8f"), "#fb7b8f");
+  assert.equal(logic.itemColor({ kind: "tool" }, "#f2a33a"), "#f2a33a");
+  assert.equal(logic.itemColor({}, "#123456"), "#123456");
+  assert.equal(logic.itemColor(null, "#123456"), "#123456");
+  assert.equal(logic.itemKindLabel("user", "x"), "Your input");
+  assert.equal(logic.itemKindLabel("reasoning", "x"), "Agent reasoning");
+  assert.equal(logic.itemKindLabel("assistant", "x"), "Agent text");
+  assert.equal(logic.itemKindLabel("tool", "shell · tool"), "shell · tool");
+  assert.equal(logic.itemKindLabel(undefined, "context"), "context");
+  assert.equal(logic.itemKindLabel("other", undefined), "Context");
+});
+
 test("visibleSessions hides subagent children except the current session", () => {
   const sessions = [
     { id: "ses_root1", title: "Root 1", parentID: null },

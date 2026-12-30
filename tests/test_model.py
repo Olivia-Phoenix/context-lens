@@ -329,3 +329,26 @@ def test_build_subagents_attribution_and_cycles():
     assert build_subagents(sessions, "ses_nothing")["count"] == 0
     assert build_subagents(None, "ses_root")["count"] == 0
     assert build_subagents(sessions, None)["count"] == 0
+
+
+def test_item_kinds_classify_user_reasoning_assistant_tool_system(sample_data):
+    usage, raw, context = sample_data
+    snap = build_snapshot(usage, raw, context).snapshot
+    assert snap["items"]["p0"]["kind"] == "system"      # system slot
+    assert snap["items"]["p1"]["kind"] == "user"        # user message
+    assert snap["items"]["p2"]["kind"] == "tool"        # tool role / toolName
+    assert snap["items"]["p3"]["kind"] == "assistant"   # assistant text
+
+    # reasoning: assistant part whose category or ref name is reasoning
+    raw2 = {
+        "sessionID": "ses_x",
+        "parts": [
+            dict(raw["parts"][3], index=0, category="reasoning",
+                 ref={"kind": "part", "messageID": "a2", "index": 0, "name": "reasoning"}),
+            dict(raw["parts"][3], index=1, category="chat",
+                 ref={"kind": "part", "messageID": "a2", "index": 1}),
+        ],
+    }
+    snap2 = build_snapshot(usage, raw2, context).snapshot
+    assert snap2["items"]["p0"]["kind"] == "reasoning"
+    assert snap2["items"]["p1"]["kind"] == "assistant"

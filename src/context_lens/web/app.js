@@ -1167,16 +1167,19 @@
       row.dataset.key = key;
       row.classList.toggle("selected", key === activeKey);
       row.setAttribute("aria-pressed", key === activeKey ? "true" : "false");
+      row.dataset.kind = rowItem.kind || "";
       const top = el("span", "row-top");
       top.append(el("span", "row-name", rowItem.name));
       top.append(el("span", "row-tok", fmtTokens(rowItem.tokens)));
       row.append(top);
-      row.append(el("span", "row-sub", rowItem.subtitle || "context"));
+      row.append(
+        el("span", "row-sub", Logic.itemKindLabel(rowItem.kind, rowItem.subtitle || "context"))
+      );
       const bar = el("span", "row-bar");
       const fill = el("span", "row-bar-fill");
       fill.style.width =
         Math.max(3, Math.round(((Number(rowItem.tokens) || 0) / maxTokens) * 100)) + "%";
-      fill.style.setProperty("--c", group.color);
+      fill.style.setProperty("--c", Logic.itemColor(rowItem, group.color));
       bar.append(fill);
       row.append(bar);
       list.append(row);
@@ -1267,18 +1270,24 @@
       const rowItem = itemByKey(key);
       if (!rowItem) continue;
       const rowGroup = groupById(rowItem.groupId);
-      const color = rowGroup ? rowGroup.color : request ? request.color : "#7c8799";
+      const color = Logic.itemColor(
+        rowItem,
+        rowGroup ? rowGroup.color : request ? request.color : "#7c8799"
+      );
       const tokens = Number(rowItem.eventTokens) || 0;
       const row = el("button", "insp-row");
       row.type = "button";
       row.dataset.key = key;
       row.classList.toggle("selected", key === activeKey);
       row.setAttribute("aria-pressed", key === activeKey ? "true" : "false");
+      row.dataset.kind = rowItem.kind || "";
       const top = el("span", "row-top");
       top.append(el("span", "row-name", rowItem.name));
       top.append(el("span", "row-tok", fmtTokens(tokens)));
       row.append(top);
-      row.append(el("span", "row-sub", rowItem.subtitle || "context"));
+      row.append(
+        el("span", "row-sub", Logic.itemKindLabel(rowItem.kind, rowItem.subtitle || "context"))
+      );
       const bar = el("span", "row-bar");
       const fill = el("span", "row-bar-fill");
       fill.style.width = Math.max(3, Math.round((tokens / maxTokens) * 100)) + "%";
@@ -1339,7 +1348,8 @@
       const request = requestByKey(requestKey);
       const pending = currentPending();
       const group = groupById(item.groupId);
-      const color = group ? group.color : request ? request.color : "#9aa3b2";
+      const color = Logic.itemColor(item, group ? group.color : request ? request.color : "#9aa3b2");
+      const itemLabel = Logic.itemKindLabel(item.kind, group ? group.label : "Context");
       const tokens = Number(item.eventTokens) || 0;
       const total =
         requestKey === "pending"
@@ -1350,7 +1360,7 @@
         pkey,
         item,
         color,
-        groupLabel: group ? group.label : "Context",
+        groupLabel: itemLabel,
         tokens,
         shareText:
           fmtPct(share) +
@@ -1375,8 +1385,8 @@
     renderItemPreview({
       pkey,
       item,
-      color: group.color,
-      groupLabel: group.label,
+      color: Logic.itemColor(item, group.color),
+      groupLabel: Logic.itemKindLabel(item.kind, group.label),
       tokens: item.tokens,
       shareText: fmtPct(share) + " est. share of used context",
     });

@@ -453,3 +453,7 @@ h1 { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: -.02em; font
 .subagent-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subagent-tokens { flex: 0 0 auto; color: var(--muted, #9aa3b2); }
 .subagent-depth { flex: 0 0 auto; font-size: 11px; color: var(--muted, #9aa3b2); }
+
+/* -- per-kind item accents: user input vs agent reasoning ------------------ */
+.insp-row[data-kind="user"] .row-sub { color: #5fb3ff; }
+.insp-row[data-kind="reasoning"] .row-sub { color: #b58cff; }

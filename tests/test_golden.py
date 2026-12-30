@@ -192,6 +192,18 @@ def test_basic_scenario_semantics() -> None:
     assert set(snap["pending"]["items"]) == {"p6", "p7", "p8"}
     # every part here has readable content in this scenario
     assert all(item["hasContent"] for item in snap["items"].values())
+    # semantic kinds drive the per-item colors (user input vs agent reasoning)
+    assert {key: item["kind"] for key, item in snap["items"].items()} == {
+        "p0": "system",
+        "p1": "system",
+        "p2": "system",
+        "p3": "user",
+        "p4": "reasoning",
+        "p5": "assistant",
+        "p6": "user",
+        "p7": "reasoning",
+        "p8": "tool",
+    }
     # subagents: child (depth 1) and grandchild (depth 2) attributed to alpha
     subs = snap["subagents"]
     assert subs["count"] == 2
@@ -237,6 +249,12 @@ def test_estimated_compacted_scenario_semantics() -> None:
     assert set(snap["requestItems"][keys[0]]) == {"p0", "p1"}
     assert snap["requestItems"][keys[1]] == []
     assert set(snap["pending"]["items"]) == {"p3"}
+    assert {key: item["kind"] for key, item in snap["items"].items()} == {
+        "p0": "system",
+        "p1": "user",
+        "p2": "reasoning",
+        "p3": "assistant",
+    }
     subs = snap["subagents"]
     assert subs["count"] == 1
     assert subs["items"][0]["id"] == "ses_fixtureBravoKid0000000001"

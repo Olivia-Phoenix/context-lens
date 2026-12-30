@@ -19,7 +19,10 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
   for measured vs estimated numbers; `normalize_session` and `build_subagents`
   attribute child sessions via `parentID`, recursively, with token/cost
   totals and per-agent rollups). Snapshot carries `subagents` (count, tokens,
-  cost, byAgent, breadth-first items with depth).
+  cost, byAgent, breadth-first items with depth). Each item carries a
+  semantic `kind` (`user`, `reasoning`, `assistant`, `tool`, `system`,
+  `other`) derived from slot/role/category/ref; UI colors user input blue
+  and agent reasoning violet inside the Chat & reasoning group.
 - `src/context_lens/exporting.py` — `build_export(client, session_id)` builds
   the portable JSON export (`format: context-lens-export`, version 1:
   exportedAt, session, snapshot incl. subagents, contents);
@@ -45,8 +48,11 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
 - `src/context_lens/web/` — `index.html`, `styles.css`, `app.js` (UI),
   `logic.js` (pure JS helpers, tested under `node --test`). `renderSubagents`
   shows the snapshot's `subagents` attribution (summary + per-child rows,
-  textContent only).
-- `tests/` — pytest suite (65 tests). `tests/js/logic.test.cjs` is the node
+  clickable to switch sessions, textContent only). `logic.js` `itemColor` /
+  `itemKindLabel` map `kind` to colors/labels ("Your input", "Agent
+  reasoning", "Agent text"); list rows set `data-kind` so CSS can accent the
+  subtitle.
+- `tests/` — pytest suite (66 tests). `tests/js/logic.test.cjs` is the node
   frontend-logic test, run from `tests/test_js_logic.py` (which skips when
   `node` is absent — the gate script runs it explicitly so it cannot be
   skipped silently).
@@ -107,7 +113,7 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
 
 ```powershell
 uv sync                                   # once
-uv run pytest -q                          # 65 tests (includes node logic test if node is on PATH)
+uv run pytest -q                          # 66 tests (includes node logic test if node is on PATH)
 uv run python scripts/install.py          # install `context-lens` as a uv tool (global command)
 uv run python scripts/install.py --uninstall   # remove the installed tool
 UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py   # regenerate golden outputs (review diff)

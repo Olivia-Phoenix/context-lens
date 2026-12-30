@@ -128,3 +128,6 @@ def test_subagent_attribution_hooks_exist():
     assert "subagent-row" in js
     assert "Logic.visibleSessions(state.sessions, state.sessionId)" in js
     assert 'addEventListener("click", () => selectSession(item.id))' in js
+    assert "Logic.itemColor(rowItem, group.color)" in js
+    assert "Logic.itemKindLabel(item.kind," in js
+    assert 'row.dataset.kind = rowItem.kind || ""' in js

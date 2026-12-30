@@ -146,6 +146,7 @@
     "p0": {
       "key": "p0",
       "groupId": "system",
+      "kind": "system",
       "name": "Base harness prompt",
       "subtitle": "core/system",
       "tokens": 400,
@@ -158,6 +159,7 @@
     "p1": {
       "key": "p1",
       "groupId": "instructions",
+      "kind": "system",
       "name": "C:\\work\\fixture-alpha\\AGENTS.md",
       "subtitle": "core/instructions",
       "tokens": 250,
@@ -170,6 +172,7 @@
     "p2": {
       "key": "p2",
       "groupId": "system",
+      "kind": "system",
       "name": "Tool definitions (2)",
       "subtitle": "tool schema",
       "tokens": 600,
@@ -182,6 +185,7 @@
     "p3": {
       "key": "p3",
       "groupId": "chat",
+      "kind": "user",
       "name": "Hello fixture",
       "subtitle": "user",
       "tokens": 115,
@@ -194,6 +198,7 @@
     "p4": {
       "key": "p4",
       "groupId": "chat",
+      "kind": "reasoning",
       "name": "Thinking about greeting",
       "subtitle": "assistant",
       "tokens": 346,
@@ -206,6 +211,7 @@
     "p5": {
       "key": "p5",
       "groupId": "chat",
+      "kind": "assistant",
       "name": "Hi there",
       "subtitle": "assistant",
       "tokens": 139,
@@ -218,6 +224,7 @@
     "p6": {
       "key": "p6",
       "groupId": "chat",
+      "kind": "user",
       "name": "Second line",
       "subtitle": "user",
       "tokens": 0,
@@ -230,6 +237,7 @@
     "p7": {
       "key": "p7",
       "groupId": "chat",
+      "kind": "reasoning",
       "name": "Run a command",
       "subtitle": "assistant",
       "tokens": 0,
@@ -242,6 +250,7 @@
     "p8": {
       "key": "p8",
       "groupId": "tools",
+      "kind": "tool",
       "name": "echo hi",
       "subtitle": "shell · assistant",
       "tokens": 0,
