@@ -515,12 +515,12 @@ details.recent-extra > .recent-detail-section { margin-top: 8px; }
 .problems-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
 .problems-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; min-width: 0; }
 .problems-title { font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
-.problem-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.problem-filters { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 4px; }
 .problem-filter { border: 1px solid var(--line); background: #151920; color: var(--muted); border-radius: 99px; padding: 3px 8px; font: inherit; font-size: 11px; cursor: pointer; }
 .problem-filter:hover { color: var(--text); }
 .problem-filter.on { color: #eaf1fb; border-color: #4a6fa5; background: #1e2c42; }
 .problem-filter-clear { color: #9dc5ff; border-style: dashed; }
-.problem-filter-off { padding: 3px 7px; font-size: 12px; line-height: 1; }
+.problem-filter-off { margin-left: auto; padding: 3px 7px; font-size: 12px; line-height: 1; }
 .problem-filter-off.on { color: #ff9aa8; border-color: rgba(255, 138, 154, .68); background: rgba(255, 138, 154, .12); }
 .problems-empty { padding: 12px 8px; color: var(--dim); font-size: 12px; }
 .problems-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
