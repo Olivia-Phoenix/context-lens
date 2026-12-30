@@ -1009,6 +1009,212 @@
     list.append(wrap);
   }
 
+  function buildRecentExplorer(parsed, rawText) {
+    const root = el("div", "recent-explorer");
+    const explorer = {
+      filter: "all",
+      query: "",
+      selectedId: parsed.groups.length ? parsed.groups[0].id : null,
+      raw: false,
+    };
+    const rowById = new Map();
+    const toolbar = el("div", "recent-toolbar");
+    const filters = el("div", "recent-filters");
+    filters.setAttribute("role", "group");
+    filters.setAttribute("aria-label", "Filter recent events");
+    const filterDefs = [
+      ["all", "All", parsed.counts.groups],
+      ["messages", "Messages", parsed.counts.messages],
+      ["tool-calls", "Tool calls", parsed.counts.toolCalls],
+      ["tool-results", "Tool results", parsed.counts.toolResults],
+    ];
+    const filterButtons = new Map();
+    for (const [key, label, count] of filterDefs) {
+      const button = el("button", "recent-filter", label + " " + count);
+      button.type = "button";
+      button.dataset.filter = key;
+      button.addEventListener("click", () => {
+        explorer.filter = key;
+        renderExplorer();
+      });
+      filterButtons.set(key, button);
+      filters.append(button);
+    }
+    const searchWrap = el("div", "recent-search-wrap");
+    const search = el("input", "recent-search");
+    search.type = "search";
+    search.placeholder = "Filter recent…";
+    search.setAttribute("aria-label", "Filter recent events by text");
+    search.addEventListener("input", () => {
+      explorer.query = search.value;
+      renderExplorer();
+    });
+    searchWrap.append(search);
+    const rawButton = el("button", "recent-raw-toggle", "Raw text");
+    rawButton.type = "button";
+    rawButton.addEventListener("click", () => {
+      explorer.raw = !explorer.raw;
+      renderExplorer();
+    });
+    toolbar.append(filters, searchWrap, rawButton);
+
+    const body = el("div", "recent-body");
+    const list = el("div", "recent-list");
+    const detail = el("div", "recent-detail");
+    body.append(list, detail);
+    const rawPre = el("pre", "pv-content recent-raw", rawText);
+    rawPre.hidden = true;
+    root.append(toolbar, body, rawPre);
+
+    function detailHead(title, bytes, truncated) {
+      const head = el("div", "recent-detail-head");
+      head.append(el("strong", "recent-detail-title", title));
+      if (bytes !== null && bytes !== undefined) {
+        head.append(el("span", "recent-detail-size num", Logic.formatBytes(bytes)));
+      }
+      if (truncated) head.append(el("span", "recent-tag", "truncated"));
+      return head;
+    }
+
+    function appendCallBody(node, call) {
+      if (call.argsValid) {
+        node.append(el("div", "recent-subhead", "Arguments (JSON)"));
+        node.append(el("pre", "recent-detail-text", call.argsPretty));
+        const raw = el("details", "recent-raw-call");
+        raw.append(el("summary", "", "Raw call text"));
+        raw.append(el("pre", "recent-detail-text", call.text));
+        node.append(raw);
+      } else {
+        node.append(el("pre", "recent-detail-text", call.text));
+      }
+    }
+
+    function renderRecentDetail(group) {
+      clear(detail);
+      if (!group) {
+        detail.append(el("div", "recent-empty", "No event selected."));
+        return;
+      }
+      if (group.kind !== "tool") {
+        const event = group.event;
+        detail.append(detailHead(event.label, event.bytes, event.truncated));
+        detail.append(el("pre", "recent-detail-text", event.text));
+        return;
+      }
+      const call = group.call;
+      const result = group.result;
+      const callSection = el("section", "recent-detail-section");
+      if (call) {
+        callSection.append(detailHead("Tool call · " + call.toolName, call.bytes, false));
+        appendCallBody(callSection, call);
+      }
+      const resultSection = el("section", "recent-detail-section");
+      if (result) {
+        resultSection.append(detailHead("Tool result", result.bytes, result.truncated));
+        resultSection.append(el("pre", "recent-detail-text", result.text));
+      }
+      if (explorer.filter === "tool-calls" && result) {
+        detail.append(callSection);
+        const extra = el("details", "recent-extra");
+        extra.append(el("summary", "", "Tool result (" + Logic.formatBytes(result.bytes) + ")"));
+        extra.append(resultSection);
+        detail.append(extra);
+      } else if (explorer.filter === "tool-results" && call) {
+        detail.append(resultSection);
+        const extra = el("details", "recent-extra");
+        extra.append(el("summary", "", "Tool call (" + Logic.formatBytes(call.bytes) + ")"));
+        extra.append(callSection);
+        detail.append(extra);
+      } else {
+        if (call) detail.append(callSection);
+        if (result) detail.append(resultSection);
+      }
+    }
+
+    function selectGroup(id) {
+      explorer.selectedId = id;
+      for (const [groupId, row] of rowById) {
+        const on = groupId === id;
+        row.classList.toggle("selected", on);
+        row.setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      renderRecentDetail(parsed.groups.find((group) => group.id === id) || null);
+    }
+
+    function renderRecentList(visible) {
+      clear(list);
+      rowById.clear();
+      if (!visible.length) {
+        list.append(el("div", "recent-empty", "No matching events."));
+        return;
+      }
+      for (const group of visible) {
+        const row = el("button", "recent-row");
+        row.type = "button";
+        row.dataset.group = group.id;
+        row.dataset.role = group.kind;
+        const selected = group.id === explorer.selectedId;
+        row.classList.toggle("selected", selected);
+        row.setAttribute("aria-pressed", selected ? "true" : "false");
+        const top = el("div", "recent-row-top");
+        const sub = el("div", "recent-row-sub");
+        if (group.kind === "tool") {
+          const call = group.call;
+          const result = group.result;
+          const badge = call ? call.toolName || "tool" : "tool result";
+          top.append(el("span", "recent-badge", badge));
+          top.append(
+            el("span", "recent-row-title", result ? result.preview || "Tool result" : call.preview || "Tool call")
+          );
+          top.append(
+            el("span", "recent-row-size num", Logic.formatBytes(result ? result.bytes : call ? call.bytes : 0))
+          );
+          const bits = [];
+          if (call) bits.push("call " + Logic.formatBytes(call.bytes));
+          if (result) bits.push("result " + Logic.formatBytes(result.bytes));
+          if (result && result.truncated) bits.push("truncated");
+          sub.textContent = bits.join(" → ") || "tool";
+        } else {
+          const event = group.event;
+          top.append(el("span", "recent-badge", event.label));
+          top.append(el("span", "recent-row-title", event.preview || "(empty)"));
+          top.append(el("span", "recent-row-size num", Logic.formatBytes(event.bytes)));
+          if (event.truncated) sub.textContent = "truncated";
+        }
+        row.append(top);
+        if (sub.textContent) row.append(sub);
+        row.addEventListener("click", () => selectGroup(group.id));
+        rowById.set(group.id, row);
+        list.append(row);
+      }
+      const current = visible.find((group) => group.id === explorer.selectedId);
+      renderRecentDetail(current || null);
+    }
+
+    function renderExplorer() {
+      for (const [key, button] of filterButtons) {
+        const on = key === explorer.filter;
+        button.classList.toggle("on", on);
+        button.setAttribute("aria-pressed", on ? "true" : "false");
+      }
+      rawButton.textContent = explorer.raw ? "Explorer" : "Raw text";
+      rawButton.setAttribute("aria-pressed", explorer.raw ? "true" : "false");
+      rawPre.hidden = !explorer.raw;
+      body.hidden = explorer.raw;
+      filters.hidden = explorer.raw;
+      searchWrap.hidden = explorer.raw;
+      if (explorer.raw) return;
+      const visible = Logic.filterRecentGroups(parsed.groups, explorer.filter, explorer.query);
+      if (!visible.some((group) => group.id === explorer.selectedId)) {
+        explorer.selectedId = visible.length ? visible[0].id : null;
+      }
+      renderRecentList(visible);
+    }
+
+    renderExplorer();
+    return root;
+  }
+
   function renderItemPreview(info) {
     const preview = byId("inspector-preview");
     clear(preview);
@@ -1064,7 +1270,16 @@
       for (const section of cached.sections) {
         const box = el("section", "pv-section");
         box.append(el("div", "pv-section-label", section.label));
-        box.append(el("pre", "pv-content", section.text));
+        if (section.label === "Recent messages") {
+          const parsed = Logic.parseRecent(section.text);
+          if (parsed.events.length && !parsed.preamble) {
+            box.append(buildRecentExplorer(parsed, section.text));
+          } else {
+            box.append(el("pre", "pv-content", section.text));
+          }
+        } else {
+          box.append(el("pre", "pv-content", section.text));
+        }
         boxes.append(box);
       }
       preview.append(boxes);

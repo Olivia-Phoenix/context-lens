@@ -177,3 +177,29 @@ def test_compaction_sections_render_as_labelled_boxes():
         assert name in js, name
     for selector in (".pv-sections {", ".pv-section {", ".pv-section-label {"):
         assert selector in css, selector
+
+
+def test_compaction_recent_explorer_hooks_exist():
+    js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
+    for name in (
+        "function buildRecentExplorer(",
+        "Logic.parseRecent(section.text)",
+        "Logic.filterRecentGroups(",
+        "buildRecentExplorer(parsed, section.text)",
+        'el("button", "recent-row")',
+        "recent-raw-toggle",
+        "explorer.raw",
+        'el("pre", "recent-detail-text", call.argsPretty)',
+    ):
+        assert name in js, name
+    for selector in (
+        ".recent-explorer {",
+        ".recent-filters {",
+        ".recent-row {",
+        ".recent-detail {",
+        ".recent-detail-text {",
+    ):
+        assert selector in css, selector
+    assert "Logic.parseRecent" in js
+    assert "Logic.filterRecentGroups" in js

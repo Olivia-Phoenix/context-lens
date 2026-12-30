@@ -60,12 +60,17 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
   summary/list head shows the total bytes of the highlighted entry's items,
   and the preview meta shows the selected item's byte count. Content with
   `sections` (compaction checkpoints) renders as labelled boxes ("Summary",
-  "Recent messages"); the `/content` endpoint passes `sections` through. A
+  "Recent messages"); the `/content` endpoint passes `sections` through.
+  `logic.js` `parseRecent` / `filterRecentGroups` parse the recent transcript
+  into user/assistant messages and paired tool call/result groups (tool-call
+  args pretty-printed from JSON when valid), and `buildRecentExplorer` renders
+  filters, search, a raw-text toggle and a detail pane; malformed or
+  marker-free text falls back to the raw preformatted box. A
   `back-to-parent` button appears for child sessions (parentID) and switches
   to the parent session. Timeline is the default line mode (reset on session
   switch); the Subagents panel is its own card after the inspector, the
   lowest block on the page.
-- `tests/` — pytest suite (73 tests). `tests/js/logic.test.cjs` is the node
+- `tests/` — pytest suite (74 tests). `tests/js/logic.test.cjs` is the node
   frontend-logic test, run from `tests/test_js_logic.py` (which skips when
   `node` is absent — the gate script runs it explicitly so it cannot be
   skipped silently).
@@ -126,7 +131,7 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
 
 ```powershell
 uv sync                                   # once
-uv run pytest -q                          # 73 tests (includes node logic test if node is on PATH)
+uv run pytest -q                          # 74 tests (includes node logic test if node is on PATH)
 uv run python scripts/install.py          # install `context-lens` as a uv tool (global command)
 uv run python scripts/install.py --uninstall   # remove the installed tool
 UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py   # regenerate golden outputs (review diff)

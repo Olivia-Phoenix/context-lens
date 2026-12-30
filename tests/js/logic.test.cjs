@@ -153,6 +153,100 @@ test("formatBytes renders B, kB and MB", () => {
   assert.equal(logic.formatBytes(NaN), "0 B");
 });
 
+test("parseRecent splits markers, pairs tool calls with results and parses args", () => {
+  const transcript = [
+    "[User]: hello there",
+    "[Assistant]: sure thing",
+    "[Assistant tool call]: shell({\"command\":\"echo hi\"})",
+    "[Tool result]: hi",
+    "[Assistant tool call]: edit({\"path\":\"a.txt\",\"content\":\"line1\\nline2\"})",
+    "[Tool result]: line1",
+    "line2",
+    "[truncated]",
+    "[Assistant tool call]: execute({not json})",
+    "[Assistant]: final",
+  ].join("\n");
+  const parsed = logic.parseRecent(transcript);
+  assert.equal(parsed.events.length, 8);
+  assert.equal(parsed.preamble, "");
+  assert.equal(parsed.events[0].role, "user");
+  assert.equal(parsed.events[0].text, "hello there");
+  assert.equal(parsed.events[0].bytes, Buffer.byteLength("hello there", "utf8"));
+  assert.equal(parsed.events[0].preview, "hello there");
+  assert.equal(parsed.events[2].role, "tool-call");
+  assert.equal(parsed.events[2].toolName, "shell");
+  assert.equal(parsed.events[2].argsValid, true);
+  assert.equal(
+    parsed.events[2].argsPretty,
+    JSON.stringify({ command: "echo hi" }, null, 2)
+  );
+  assert.equal(parsed.events[3].role, "tool-result");
+  assert.equal(parsed.events[3].text, "hi");
+  assert.equal(parsed.events[5].text, "line1\nline2\n[truncated]");
+  assert.equal(parsed.events[5].truncated, true);
+  assert.equal(parsed.events[6].toolName, "execute");
+  assert.equal(parsed.events[6].argsValid, false);
+  assert.equal(parsed.events[6].argsPretty, "{not json}");
+  assert.equal(parsed.events[7].role, "assistant");
+
+  assert.deepEqual(
+    parsed.groups.map((group) => [group.kind, !!group.call, !!group.result]),
+    [
+      ["user", false, false],
+      ["assistant", false, false],
+      ["tool", true, true],
+      ["tool", true, true],
+      ["tool", true, false],
+      ["assistant", false, false],
+    ]
+  );
+  assert.equal(parsed.groups[2].call.toolName, "shell");
+  assert.equal(parsed.groups[2].result.text, "hi");
+  assert.equal(parsed.groups[0].event.text, "hello there");
+  assert.equal(parsed.counts.events, 8);
+  assert.equal(parsed.counts.groups, 6);
+  assert.equal(parsed.counts.messages, 3);
+  assert.equal(parsed.counts.toolCalls, 3);
+  assert.equal(parsed.counts.toolResults, 2);
+});
+
+test("parseRecent falls back when markers are absent or preceded by preamble", () => {
+  assert.deepEqual(logic.parseRecent("plain text\nmore text").events, []);
+  assert.equal(logic.parseRecent("plain text\nmore text").preamble, "plain text\nmore text");
+  assert.deepEqual(logic.parseRecent(null).events, []);
+  const withPreamble = logic.parseRecent("preamble\n[User]: hi");
+  assert.equal(withPreamble.events.length, 1);
+  assert.equal(withPreamble.preamble, "preamble");
+  // UTF-8 bytes are not character counts
+  const utf8 = logic.parseRecent("[User]: café ☕");
+  assert.equal(utf8.events[0].bytes, Buffer.byteLength("café ☕", "utf8"));
+  assert.ok(utf8.events[0].bytes > "café ☕".length);
+});
+
+test("filterRecentGroups filters by category and case-insensitive search", () => {
+  const transcript = [
+    "[User]: hello there",
+    "[Assistant]: sure thing",
+    "[Assistant tool call]: shell({\"command\":\"echo hi\"})",
+    "[Tool result]: hi",
+    "[Assistant tool call]: edit({\"path\":\"a.txt\"})",
+    "[Tool result]: line2",
+    "[Assistant]: final",
+  ].join("\n");
+  const groups = logic.parseRecent(transcript).groups;
+  assert.equal(logic.filterRecentGroups(groups, "all", "").length, 5);
+  assert.equal(logic.filterRecentGroups(groups, "messages", "").length, 3);
+  assert.equal(logic.filterRecentGroups(groups, "tool-calls", "").length, 2);
+  assert.equal(logic.filterRecentGroups(groups, "tool-results", "").length, 2);
+  assert.equal(logic.filterRecentGroups(groups, "all", "ECHO").length, 1);
+  assert.equal(logic.filterRecentGroups(groups, "all", "line2").length, 1);
+  assert.equal(logic.filterRecentGroups(groups, "messages", "hello").length, 1);
+  assert.equal(logic.filterRecentGroups(groups, "all", "missing").length, 0);
+  assert.deepEqual(logic.filterRecentGroups(null, "all", ""), []);
+  // unknown filters behave like all
+  assert.equal(logic.filterRecentGroups(groups, "", "").length, 5);
+});
+
 test("visibleSessions hides subagent children except the current session", () => {
   const sessions = [
     { id: "ses_root1", title: "Root 1", parentID: null },

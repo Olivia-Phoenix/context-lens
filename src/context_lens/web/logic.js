@@ -151,6 +151,176 @@
     return Math.round(n) + " B";
   }
 
+  // --- Compaction "Recent messages" transcript parser ---------------------
+  // The checkpoint's recent transcript is plain text with one line marker per
+  // event: [User]:, [Assistant]:, [Assistant tool call]:, [Tool result]:.
+  // Everything after a marker up to the next marker is that event's body.
+  const RECENT_ROLES = {
+    "Assistant tool call": "tool-call",
+    "Tool result": "tool-result",
+    "Assistant": "assistant",
+    "User": "user",
+  };
+  const RECENT_LABELS = {
+    "tool-call": "Tool call",
+    "tool-result": "Tool result",
+    assistant: "Assistant",
+    user: "User",
+  };
+  const RECENT_MARKER_RE =
+    /^\[(Assistant tool call|Tool result|Assistant|User)\]:[ \t]?(.*)$/;
+
+  function utf8Bytes(text) {
+    const value = String(text === null || text === undefined ? "" : text);
+    return new TextEncoder().encode(value).length;
+  }
+
+  function firstNonEmptyLine(text, max) {
+    const lines = String(text || "").split(/\r?\n/);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (trimmed) return trimmed.slice(0, max || 160);
+    }
+    return "";
+  }
+
+  function parseRecentToolCall(text) {
+    const match = /^([A-Za-z0-9_.-]+)\(([\s\S]*)\)\s*$/.exec(text);
+    if (!match) {
+      return {
+        toolName: "tool",
+        argsRaw: text,
+        argsPretty: text,
+        argsValid: false,
+      };
+    }
+    const toolName = match[1];
+    const argsRaw = match[2];
+    let argsPretty = argsRaw;
+    let argsValid = false;
+    try {
+      argsPretty = JSON.stringify(JSON.parse(argsRaw), null, 2);
+      argsValid = true;
+    } catch (error) {
+      argsValid = false;
+    }
+    return { toolName: toolName, argsRaw: argsRaw, argsPretty: argsPretty, argsValid: argsValid };
+  }
+
+  function parseRecent(text) {
+    const raw = String(text === null || text === undefined ? "" : text);
+    const lines = raw.split(/\r?\n/);
+    const found = [];
+    const preamble = [];
+    let current = null;
+    for (const line of lines) {
+      const match = RECENT_MARKER_RE.exec(line);
+      if (match) {
+        current = {
+          index: found.length,
+          role: RECENT_ROLES[match[1]],
+          marker: match[1],
+          lines: [match[2]],
+        };
+        found.push(current);
+      } else if (current) {
+        current.lines.push(line);
+      } else {
+        preamble.push(line);
+      }
+    }
+    const events = found.map((event) => {
+      const body = event.lines.join("\n").replace(/\n+$/, "");
+      const item = {
+        index: event.index,
+        role: event.role,
+        marker: event.marker,
+        label: RECENT_LABELS[event.role] || event.role,
+        text: body,
+        bytes: utf8Bytes(body),
+        preview: firstNonEmptyLine(body, 160),
+        truncated: body.indexOf("[truncated]") !== -1,
+      };
+      if (event.role === "tool-call") {
+        Object.assign(item, parseRecentToolCall(body));
+      }
+      return item;
+    });
+    const groups = [];
+    for (let i = 0; i < events.length; i += 1) {
+      const event = events[i];
+      if (
+        event.role === "tool-call" &&
+        i + 1 < events.length &&
+        events[i + 1].role === "tool-result"
+      ) {
+        groups.push({
+          id: "g" + groups.length,
+          kind: "tool",
+          call: event,
+          result: events[i + 1],
+          event: null,
+        });
+        i += 1;
+      } else if (event.role === "tool-call" || event.role === "tool-result") {
+        groups.push({
+          id: "g" + groups.length,
+          kind: "tool",
+          call: event.role === "tool-call" ? event : null,
+          result: event.role === "tool-result" ? event : null,
+          event: null,
+        });
+      } else {
+        groups.push({
+          id: "g" + groups.length,
+          kind: event.role,
+          call: null,
+          result: null,
+          event: event,
+        });
+      }
+    }
+    const counts = {
+      events: events.length,
+      groups: groups.length,
+      messages: groups.filter((group) => group.kind === "user" || group.kind === "assistant").length,
+      toolCalls: groups.filter((group) => !!group.call).length,
+      toolResults: groups.filter((group) => !!group.result).length,
+    };
+    return {
+      events: events,
+      groups: groups,
+      counts: counts,
+      preamble: preamble.join("\n").trim(),
+    };
+  }
+
+  function recentGroupText(group) {
+    const parts = [];
+    if (group && group.call) {
+      parts.push(group.call.toolName || "", group.call.text || "");
+    }
+    if (group && group.result) parts.push(group.result.text || "");
+    if (group && group.event) parts.push(group.event.text || "");
+    return parts.join("\n").toLowerCase();
+  }
+
+  function filterRecentGroups(groups, filter, query) {
+    const list = Array.isArray(groups) ? groups : [];
+    const mode = filter || "all";
+    const needle = String(query || "").trim().toLowerCase();
+    return list.filter((group) => {
+      if (!group) return false;
+      if (mode === "messages" && group.kind !== "user" && group.kind !== "assistant") {
+        return false;
+      }
+      if (mode === "tool-calls" && !group.call) return false;
+      if (mode === "tool-results" && !group.result) return false;
+      if (needle && recentGroupText(group).indexOf(needle) === -1) return false;
+      return true;
+    });
+  }
+
   // Session picker list: root sessions only (subagent sessions are reached by
   // clicking them in the Subagents panel), plus the current session when it is
   // itself a child so the picker always shows where you are.
@@ -179,6 +349,9 @@
     itemBytes: itemBytes,
     formatBytes: formatBytes,
     visibleSessions: visibleSessions,
+    utf8Bytes: utf8Bytes,
+    parseRecent: parseRecent,
+    filterRecentGroups: filterRecentGroups,
     contentCacheKey: contentCacheKey,
     timelineLayout: timelineLayout,
     Z_MIN: Z_MIN,
