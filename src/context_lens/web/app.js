@@ -18,6 +18,7 @@
     snapshot: null,
     mode: "timeline",
     problemKey: null,
+    showProblems: true,
     groupId: null,
     groupItemKey: null,
     pinnedRequestKey: null,
@@ -1776,6 +1777,7 @@
     const section = byId("problems");
     const summary = byId("problems-summary");
     const list = byId("problems-list");
+    const toggle = byId("problems-toggle");
     if (!section || !summary || !list) return;
     clear(list);
     clear(summary);
@@ -1785,9 +1787,23 @@
         : [];
     if (!problems.length) {
       section.hidden = true;
+      if (toggle) {
+        toggle.hidden = true;
+        toggle.classList.remove("on");
+        toggle.setAttribute("aria-pressed", "false");
+        toggle.textContent = "Problems";
+      }
       return;
     }
-    section.hidden = false;
+    if (toggle) {
+      toggle.hidden = false;
+      toggle.textContent = "Problems (" + problems.length + ")";
+      toggle.classList.toggle("on", state.showProblems);
+      toggle.setAttribute("aria-pressed", state.showProblems ? "true" : "false");
+      toggle.title = state.showProblems ? "Hide problems panel" : "Show problems panel";
+    }
+    section.hidden = !state.showProblems;
+    if (!state.showProblems) return;
     const failed = problems.filter((problem) => problem.failed).length;
     const truncated = problems.filter((problem) => problem.truncated).length;
     const tokens = problems.reduce((sum, problem) => sum + (Number(problem.tokens) || 0), 0);
@@ -1983,6 +1999,7 @@
     clear(byId("inspector-crumb"));
     byId("problems").hidden = true;
     clear(byId("problems-list"));
+    byId("problems-toggle").hidden = true;
     emptyList(message);
     renderEmptyPreview(message);
     renderLiveStatus();
@@ -2150,6 +2167,10 @@
       if (event.target.value) selectSession(event.target.value, { push: true });
     });
     byId("refresh-button").addEventListener("click", () => refreshSnapshot(true));
+    byId("problems-toggle").addEventListener("click", () => {
+      state.showProblems = !state.showProblems;
+      renderProblems();
+    });
     byId("retry-button").addEventListener("click", () => retry());
     byId("back-to-parent").addEventListener("click", (event) => {
       const parent = event.currentTarget.dataset.parent;
