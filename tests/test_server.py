@@ -1,8 +1,10 @@
 import copy
+import http.client
 import json
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import pytest
@@ -322,6 +324,70 @@ def test_disconnect_while_sending_error_is_swallowed():
 
     handler._send_error = fail
     LensHandler.do_GET(handler)
+
+
+def request_with_host(url, host):
+    req = urllib.request.Request(url, headers={"Host": host})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+
+
+def request_without_host(url):
+    parsed = urllib.parse.urlsplit(url)
+    connection = http.client.HTTPConnection(
+        parsed.hostname, parsed.port, timeout=5
+    )
+    try:
+        path = parsed.path or "/"
+        if parsed.query:
+            path += "?" + parsed.query
+        connection.putrequest("GET", path, skip_host=True, skip_accept_encoding=True)
+        connection.endheaders()
+        response = connection.getresponse()
+        return response.status, response.read()
+    finally:
+        connection.close()
+
+
+def test_rejects_foreign_host_header(live_server):
+    base, _, _, _ = live_server
+    port = urllib.parse.urlsplit(base).port
+
+    for path in (
+        "/api/sessions",
+        "/api/sessions/ses_x/snapshot",
+        "/api/sessions/ses_x/items/p2/content",
+        "/api/health",
+        "/",
+    ):
+        status, body = request_with_host(base + path, "evil.example")
+        assert status == 400
+        payload = json.loads(body)
+        assert payload["error"]["code"] == "bad_request"
+        assert "sessions" not in payload
+
+    for host in ("127.0.0.1.evil.example", f"evil.example:{port}", ""):
+        status, body = request_with_host(base + "/api/health", host)
+        assert status == 400
+        assert json.loads(body)["error"]["code"] == "bad_request"
+
+    status, body = request_without_host(base + "/api/health")
+    assert status == 400
+    assert json.loads(body)["error"]["code"] == "bad_request"
+
+    for host in (
+        f"127.0.0.1:{port}",
+        f"localhost:{port}",
+        "127.0.0.1",
+        "localhost",
+        "LOCALHOST",
+    ):
+        status, body = request_with_host(base + "/api/health", host)
+        assert status == 200
+        assert json.loads(body) == {"data": {"ok": True}}
 
 
 def test_static_assets_served_with_security_headers(live_server):

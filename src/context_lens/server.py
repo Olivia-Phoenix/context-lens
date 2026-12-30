@@ -38,6 +38,9 @@ SESSIONS_LIMIT = 100
 SNAPSHOT_RE = re.compile(r"^/api/sessions/([^/]+)/snapshot$")
 CONTENT_RE = re.compile(r"^/api/sessions/([^/]+)/items/([^/]+)/content$")
 ITEM_KEY_RE = re.compile(r"^p\d+$")
+LOOPBACK_HOST_RE = re.compile(
+    r"^(127\.0\.0\.1|localhost)(?::([0-9]+))?$", re.IGNORECASE
+)
 
 
 class BadRequest(ValueError):
@@ -195,7 +198,21 @@ class LensHandler(BaseHTTPRequestHandler):
     def _send_error(self, status: int, code: str, message: str) -> None:
         self._send_json(status, {"error": {"code": code, "message": message}})
 
+    def _has_loopback_host(self) -> bool:
+        hosts = self.headers.get_all("Host") or []
+        if len(hosts) != 1:
+            return False
+        match = LOOPBACK_HOST_RE.fullmatch(hosts[0])
+        if match is None:
+            return False
+        if match.group(2) is not None and not 1 <= int(match.group(2)) <= 65535:
+            return False
+        return True
+
     def _route_get(self) -> None:
+        if not self._has_loopback_host():
+            self._safe_error(400, "bad_request", "Invalid Host header.")
+            return
         path = urlparse(self.path).path
 
         if path in STATIC_FILES:
