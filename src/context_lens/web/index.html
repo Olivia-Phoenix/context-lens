@@ -50,8 +50,8 @@
 
       <div class="mode-row">
         <div id="mode-switch" class="seg" role="group" aria-label="Used context line mode">
-          <button type="button" class="seg-btn on" data-mode="groups">Groups</button>
-          <button type="button" class="seg-btn" data-mode="timeline">Timeline</button>
+          <button type="button" class="seg-btn" data-mode="groups">Groups</button>
+          <button type="button" class="seg-btn on" data-mode="timeline">Timeline</button>
         </div>
         <div id="mode-note" class="mode-note"></div>
       </div>
@@ -71,14 +71,6 @@
         <button id="pending-strip" class="pending-strip" type="button" hidden></button>
       </div>
       <div id="group-tiles" class="cat-tiles"></div>
-
-      <div id="subagents" class="subagents" hidden>
-        <div class="subagents-head">
-          <strong>Subagents</strong>
-          <span id="subagent-summary" class="subagent-summary dim-note"></span>
-        </div>
-        <div id="subagent-list" class="subagent-list"></div>
-      </div>
     </section>
 
     <section class="card inspector" aria-label="Context inspector">
@@ -96,6 +88,14 @@
         <div id="inspector-list" class="insp-panel insp-list"></div>
         <div id="inspector-preview" class="insp-panel insp-preview"></div>
       </div>
+    </section>
+
+    <section id="subagents" class="card subagents-panel" aria-label="Subagents" hidden>
+      <div class="subagents-head">
+        <strong>Subagents</strong>
+        <span id="subagent-summary" class="subagent-summary dim-note"></span>
+      </div>
+      <div id="subagent-list" class="subagent-list"></div>
     </section>
   </main>
 

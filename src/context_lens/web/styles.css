@@ -442,7 +442,7 @@ h1 { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: -.02em; font
 }
 
 /* -- subagents attribution ------------------------------------------------ */
-.subagents { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.subagents-panel { margin-top: 18px; }
 .subagents-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 6px; }
 .subagent-summary { font-size: 12px; }
 .subagent-list { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow: auto; }

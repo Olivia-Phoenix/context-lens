@@ -147,3 +147,19 @@ def test_parent_navigation_and_byte_totals_hooks_exist():
         "Logic.formatBytes(Logic.itemBytes(info.item))",
     ):
         assert name in js, name
+
+
+def test_timeline_is_default_and_subagents_is_the_last_block():
+    html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'class="seg-btn" data-mode="groups"' in html
+    assert 'class="seg-btn on" data-mode="timeline"' in html
+    assert 'mode: "timeline"' in js
+    assert 'state.mode = "timeline"' in js
+    assert 'state.mode = "groups"' not in js
+    overview = html.index('class="card overview"')
+    inspector = html.index('class="card inspector"')
+    subagents = html.index('id="subagents"')
+    main_end = html.index("</main>")
+    assert overview < inspector < subagents < main_end
+    assert "<section" not in html[subagents:main_end]

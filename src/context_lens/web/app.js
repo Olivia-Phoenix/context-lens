@@ -16,7 +16,7 @@
     defaultSession: null,
     sessionId: null,
     snapshot: null,
-    mode: "groups",
+    mode: "timeline",
     groupId: null,
     groupItemKey: null,
     pinnedRequestKey: null,
@@ -293,7 +293,7 @@
     state.contentController = null;
     state.sessionId = id;
     state.snapshot = null;
-    state.mode = "groups";
+    state.mode = "timeline";
     state.groupId = null;
     state.groupItemKey = null;
     state.pinnedRequestKey = null;
