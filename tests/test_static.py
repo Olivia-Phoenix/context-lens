@@ -187,6 +187,8 @@ def test_problems_panel_hooks_exist():
         '["truncations", "Truncations"',
         '["failed", "Failed"',
         '["off", "Off"',
+        '["all", "Clear filters"',
+        "problem-filter-clear",
         'byId("problems-toggle").addEventListener("click"',
         "section.hidden = !state.showProblems",
         "problem.requestKey",

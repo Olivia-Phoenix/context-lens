@@ -1828,6 +1828,7 @@
       ["truncations", "Truncations", truncations.length],
       ["failed", "Failed", failures.length],
       ["off", "Off", null],
+      ["all", "Clear filters", null],
     ];
     for (const [key, label, count] of filterDefs) {
       const button = el(
@@ -1835,6 +1836,7 @@
         "problem-filter",
         count === null ? label : label + " (" + count + ")"
       );
+      if (key === "all") button.classList.add("problem-filter-clear");
       button.type = "button";
       button.dataset.problemFilter = key;
       const on = key === "off" ? !state.showProblems : key === state.problemFilter;
@@ -1851,7 +1853,12 @@
       });
       filters.append(button);
     }
-    const rows = state.problemFilter === "failed" ? failures : truncations;
+    const rows =
+      state.problemFilter === "failed"
+        ? failures
+        : state.problemFilter === "all"
+          ? problems
+          : truncations;
     if (rows.length && !rows.some((row) => row.itemKey === state.problemKey)) {
       state.problemKey = rows[0].itemKey;
     }
