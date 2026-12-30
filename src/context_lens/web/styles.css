@@ -506,3 +506,24 @@ details.recent-extra > .recent-detail-section { margin-top: 8px; }
 /* -- per-kind item accents: user input vs agent reasoning ------------------ */
 .insp-row[data-kind="user"] .row-sub { color: #5fb3ff; }
 .insp-row[data-kind="reasoning"] .row-sub { color: #b58cff; }
+
+/* -- problems panel -------------------------------------------------------- */
+.problems-panel { margin-bottom: 18px; padding: 16px 20px 14px; }
+.problems-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 9px; }
+.problems-title { font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
+.problems-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
+.problem-row { display: block; width: 100%; text-align: left; border: 1px solid transparent; border-radius: 9px; background: #11151c; color: inherit; font: inherit; padding: 7px 9px; cursor: pointer; }
+.problem-row:hover { background: #181c24; }
+.problem-row.selected { background: #1b212b; border-color: var(--line-2); }
+.problem-row-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.problem-tags { display: inline-flex; gap: 4px; flex: 0 0 auto; }
+.problem-tag { display: inline-flex; align-items: center; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; font-size: 9.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.problem-tag.failed { color: #ff8a9a; border-color: rgba(255, 138, 154, .4); background: rgba(255, 138, 154, .1); }
+.problem-tag.truncated { color: #f3cd96; border-color: rgba(242, 163, 58, .4); background: rgba(242, 163, 58, .1); }
+.problem-tool { flex: 0 0 auto; font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.problem-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.problem-size { flex: 0 0 auto; color: var(--muted); font-family: var(--mono); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.problem-row-sub { margin-top: 2px; color: var(--dim); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 620px) {
+  .problems-panel { padding: 14px 12px 12px; }
+}

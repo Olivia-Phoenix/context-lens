@@ -27,7 +27,11 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
   the extracted content, or null when no content was extracted). Compaction
   checkpoints (`ref.kind == "compaction"`) read the context message's
   `summary` and `metadata.recent` strings; their content entry carries
-  `sections` (`[{label, text}]`) for labelled display.
+  `sections` (`[{label, text}]`) for labelled display. Tool parts carry a
+  `tool` block (`name`, `status`, `exit`, `error`, `errorMessage`,
+  `truncated`, `truncationMarkers`) from `content.extract_tool_info`;
+  `problems.find_problems` exposes failed/truncated tool calls as the
+  snapshot's `problems` list (item key, reasons, tokens/bytes, requestKey).
 - `src/context_lens/exporting.py` — `build_export(client, session_id)` builds
   the portable JSON export (`format: context-lens-export`, version 1:
   exportedAt, session, snapshot incl. subagents, contents);
@@ -37,8 +41,9 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
   group-move info, request changes, subagent changes) and
   `format_diff_text(diff)`.
 - `src/context_lens/groups.py` — group classification; `content.py` — item
-  content selection/truncation; `timeline.py` — pure zoom/scroll/key-step
-  helpers.
+  content selection/truncation plus tool outcome/truncation-marker extraction;
+  `problems.py` — pure failed/truncated tool-call detector; `timeline.py` —
+  pure zoom/scroll/key-step helpers.
 - `src/context_lens/server.py` — stdlib HTTP server (`ThreadingHTTPServer`),
   JSON endpoints, static file serving, read-only caching/polling logic.
   `LensService` caches the session list (`SESSIONS_LIMIT = 100`, enough to see
@@ -69,8 +74,11 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
   `back-to-parent` button appears for child sessions (parentID) and switches
   to the parent session. Timeline is the default line mode (reset on session
   switch); the Subagents panel is its own card after the inspector, the
-  lowest block on the page.
-- `tests/` — pytest suite (74 tests). `tests/js/logic.test.cjs` is the node
+  lowest block on the page. The Problems panel (between overview and
+  inspector, hidden when clean) lists failed/truncated tool calls with
+  reasons, tokens/bytes and request sequence; clicking a row pins that
+  request/selects the item in the timeline and scrolls to the inspector.
+- `tests/` — pytest suite (79 tests). `tests/js/logic.test.cjs` is the node
   frontend-logic test, run from `tests/test_js_logic.py` (which skips when
   `node` is absent — the gate script runs it explicitly so it cannot be
   skipped silently).
@@ -131,7 +139,7 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
 
 ```powershell
 uv sync                                   # once
-uv run pytest -q                          # 74 tests (includes node logic test if node is on PATH)
+uv run pytest -q                          # 79 tests (includes node logic test if node is on PATH)
 uv run python scripts/install.py          # install `context-lens` as a uv tool (global command)
 uv run python scripts/install.py --uninstall   # remove the installed tool
 UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py   # regenerate golden outputs (review diff)

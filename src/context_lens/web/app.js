@@ -17,6 +17,7 @@
     sessionId: null,
     snapshot: null,
     mode: "timeline",
+    problemKey: null,
     groupId: null,
     groupItemKey: null,
     pinnedRequestKey: null,
@@ -294,6 +295,7 @@
     state.sessionId = id;
     state.snapshot = null;
     state.mode = "timeline";
+    state.problemKey = null;
     state.groupId = null;
     state.groupItemKey = null;
     state.pinnedRequestKey = null;
@@ -1743,11 +1745,109 @@
     btn.title = parent + " - parent context";
   }
 
+  function openProblem(problem) {
+    if (!problem || !state.snapshot || !problem.itemKey) return;
+    state.problemKey = problem.itemKey;
+    state.notice = null;
+    state.previewKey = null;
+    state.previewName = null;
+    const requestKey = problem.requestKey;
+    const requestOk =
+      !!requestKey &&
+      (requestKey === "pending" ? pendingAvailable() : !!requestByKey(requestKey));
+    if (requestOk) {
+      state.mode = "timeline";
+      state.pinnedRequestKey = requestKey;
+      state.requestItemKey = problem.itemKey;
+    } else {
+      state.mode = "groups";
+      state.groupId = problem.groupId;
+      state.groupItemKey = problem.itemKey;
+    }
+    reconcileSelection();
+    renderAll();
+    const inspector = document.querySelector(".inspector");
+    if (inspector && typeof inspector.scrollIntoView === "function") {
+      inspector.scrollIntoView({ block: "start" });
+    }
+  }
+
+  function renderProblems() {
+    const section = byId("problems");
+    const summary = byId("problems-summary");
+    const list = byId("problems-list");
+    if (!section || !summary || !list) return;
+    clear(list);
+    clear(summary);
+    const problems =
+      state.snapshot && Array.isArray(state.snapshot.problems)
+        ? state.snapshot.problems
+        : [];
+    if (!problems.length) {
+      section.hidden = true;
+      return;
+    }
+    section.hidden = false;
+    const failed = problems.filter((problem) => problem.failed).length;
+    const truncated = problems.filter((problem) => problem.truncated).length;
+    const tokens = problems.reduce((sum, problem) => sum + (Number(problem.tokens) || 0), 0);
+    const bytes = problems.reduce((sum, problem) => sum + (Number(problem.bytes) || 0), 0);
+    summary.textContent =
+      problems.length +
+      (problems.length === 1 ? " problem" : " problems") +
+      " · " +
+      failed +
+      " failed · " +
+      truncated +
+      " truncated · " +
+      fmtTokens(tokens) +
+      " tokens · " +
+      Logic.formatBytes(bytes);
+    if (!problems.some((problem) => problem.itemKey === state.problemKey)) {
+      state.problemKey = problems[0].itemKey;
+    }
+    for (const problem of problems) {
+      const row = el("button", "problem-row");
+      row.type = "button";
+      row.dataset.itemKey = problem.itemKey;
+      const selected = problem.itemKey === state.problemKey;
+      row.classList.toggle("selected", selected);
+      row.setAttribute("aria-pressed", selected ? "true" : "false");
+      const top = el("div", "problem-row-top");
+      const tags = el("span", "problem-tags");
+      if (problem.failed) tags.append(el("span", "problem-tag failed", "failed"));
+      if (problem.truncated) tags.append(el("span", "problem-tag truncated", "truncated"));
+      top.append(tags);
+      top.append(el("span", "problem-tool", problem.tool || "tool"));
+      top.append(el("span", "problem-name", problem.name || "(untitled)"));
+      top.append(
+        el(
+          "span",
+          "problem-size num",
+          fmtTokens(problem.tokens) + " tokens · " + Logic.formatBytes(problem.bytes)
+        )
+      );
+      row.append(top);
+      const request = requestByKey(problem.requestKey);
+      const where =
+        problem.requestKey === "pending"
+          ? "pending"
+          : request
+            ? "request seq " + request.seq
+            : "";
+      const reasons = Array.isArray(problem.reasons) ? problem.reasons.join(" · ") : "";
+      row.append(el("div", "problem-row-sub", [reasons, where].filter(Boolean).join("  ·  ")));
+      row.addEventListener("click", () => openProblem(problem));
+      list.append(row);
+    }
+  }
+
   function renderAll() {
     renderLiveStatus();
     renderNotice();
     renderWindow();
     renderUsedLine();
+    renderProblems();
     renderSubagents();
     renderParentLink();
     renderInspector();
@@ -1881,6 +1981,8 @@
     byId("context-notice").hidden = true;
     byId("mode-note").textContent = "";
     clear(byId("inspector-crumb"));
+    byId("problems").hidden = true;
+    clear(byId("problems-list"));
     emptyList(message);
     renderEmptyPreview(message);
     renderLiveStatus();

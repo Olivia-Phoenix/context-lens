@@ -276,9 +276,19 @@
       "arrival": "pending",
       "preview": "shell {}\nhi\n",
       "hasContent": true,
-      "contentId": "154fbd6d8df9abbd"
+      "contentId": "154fbd6d8df9abbd",
+      "tool": {
+        "name": "shell",
+        "status": "completed",
+        "exit": 0,
+        "error": false,
+        "errorMessage": "",
+        "truncated": false,
+        "truncationMarkers": []
+      }
     }
   },
+  "problems": [],
   "subagents": {
     "count": 2,
     "tokens": {

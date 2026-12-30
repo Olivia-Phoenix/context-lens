@@ -10,9 +10,12 @@ from .content import (
     cap_content,
     extract_part_sections,
     extract_part_text,
+    extract_tool_info,
     make_preview,
+    truncation_markers,
 )
 from .groups import GROUPS, group_for_bucket
+from .problems import find_problems
 from .timeline import build_timeline
 
 
@@ -413,9 +416,10 @@ def build_snapshot(
         title = part.get("title")
         text = extract_part_text(part, prompt, messages_by_id)
         sections = extract_part_sections(part, prompt, messages_by_id)
+        tool_info = extract_tool_info(part, messages_by_id)
         text_bytes = len(text.encode("utf-8")) if isinstance(text, str) else None
         arrival_key = arrival.get(index, "pending")
-        items[key] = {
+        item = {
             "key": key,
             "groupId": item_group[index],
             "kind": _item_kind(part),
@@ -430,6 +434,10 @@ def build_snapshot(
             "hasContent": text is not None,
             "contentId": _content_id(text),
         }
+        if tool_info is not None:
+            tool_info["truncationMarkers"] = truncation_markers(text)
+            item["tool"] = tool_info
+        items[key] = item
         if text is not None:
             capped, truncated = cap_content(text)
             entry: dict[str, Any] = {"text": capped, "truncated": truncated}
@@ -505,6 +513,7 @@ def build_snapshot(
         "pending": pending,
         "items": items,
     }
+    snapshot["problems"] = find_problems(snapshot)
     session_id = str(
         usage.get("sessionID")
         or raw.get("sessionID")

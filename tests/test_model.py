@@ -78,6 +78,71 @@ def test_sample_snapshot_scales_groups_items_requests_and_pending(sample_data):
     )
 
 
+def test_tool_outcomes_and_problems_are_reported(sample_data):
+    import copy
+
+    usage, raw, context = copy.deepcopy(sample_data)
+    # p2 is the webfetch tool call in the sample fixture; make it fail and truncate
+    tool_entry = context[1]["content"][0]
+    tool_entry["state"] = {
+        "status": "completed",
+        "metadata": {"exit": 1, "truncated": True},
+        "content": [
+            {
+                "type": "text",
+                "text": "RESULT\n[Output truncated. Continue reading with offset: 5]",
+            }
+        ],
+    }
+    bundle = build_snapshot(usage, raw, context)
+    item = bundle.snapshot["items"]["p2"]
+    assert item["tool"] == {
+        "name": "webfetch",
+        "status": "completed",
+        "exit": 1,
+        "error": False,
+        "errorMessage": "",
+        "truncated": True,
+        "truncationMarkers": ["Output truncated"],
+    }
+    problems = bundle.snapshot["problems"]
+    assert len(problems) == 1
+    problem = problems[0]
+    assert problem["itemKey"] == "p2"
+    assert problem["tool"] == "webfetch"
+    assert problem["kind"] == "failed+truncated"
+    assert problem["failed"] is True and problem["truncated"] is True
+    assert problem["reasons"] == ["exit 1", "metadata: truncated", "Output truncated"]
+    assert problem["requestKey"] == "20:a2"
+    assert problem["exit"] == 1
+    assert problem["bytes"] > 0 and problem["tokens"] > 0
+
+    # clean sample data has no problems
+    assert build_snapshot(*sample_data).snapshot["problems"] == []
+
+
+def test_tool_error_status_is_a_failure_problem(sample_data):
+    import copy
+
+    usage, raw, context = copy.deepcopy(sample_data)
+    tool_entry = context[1]["content"][0]
+    tool_entry["state"] = {
+        "status": "error",
+        "error": {"message": "edit failed: oldString not found", "type": "EditError"},
+    }
+    bundle = build_snapshot(usage, raw, context)
+    item = bundle.snapshot["items"]["p2"]
+    assert item["tool"]["status"] == "error"
+    assert item["tool"]["error"] is True
+    assert item["tool"]["errorMessage"] == "edit failed: oldString not found"
+    problems = bundle.snapshot["problems"]
+    assert len(problems) == 1
+    assert problems[0]["kind"] == "failed"
+    assert problems[0]["reasons"] == ["status: error"]
+    assert problems[0]["truncated"] is False
+    assert "oldString not found" in bundle.contents["p2"]["text"]
+
+
 def test_compaction_checkpoint_kind_bytes_and_sections(sample_data):
     import copy
 

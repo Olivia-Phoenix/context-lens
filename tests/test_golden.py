@@ -192,6 +192,10 @@ def test_basic_scenario_semantics() -> None:
     assert set(snap["pending"]["items"]) == {"p6", "p7", "p8"}
     # every part here has readable content in this scenario
     assert all(item["hasContent"] for item in snap["items"].values())
+    assert snap["problems"] == []
+    assert snap["items"]["p8"]["tool"]["name"] == "shell"
+    assert snap["items"]["p8"]["tool"]["exit"] == 0
+    assert snap["items"]["p8"]["tool"]["truncated"] is False
     # semantic kinds drive the per-item colors (user input vs agent reasoning)
     assert {key: item["kind"] for key, item in snap["items"].items()} == {
         "p0": "system",

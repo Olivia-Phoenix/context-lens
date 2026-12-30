@@ -4,7 +4,9 @@ from context_lens.content import (
     cap_content,
     extract_part_sections,
     extract_part_text,
+    extract_tool_info,
     make_preview,
+    truncation_markers,
 )
 from context_lens.groups import GROUPS, GROUPS_BY_ID, group_for_bucket
 
@@ -135,6 +137,81 @@ def test_attachment_and_unavailable_content():
         )
         is None
     )
+
+
+def test_tool_info_extracts_status_exit_error_and_truncation():
+    messages = {
+        "a1": {
+            "id": "a1",
+            "type": "assistant",
+            "content": [
+                {
+                    "type": "tool",
+                    "id": "t1",
+                    "name": "shell",
+                    "state": {
+                        "status": "completed",
+                        "metadata": {"exit": 1, "truncated": True},
+                        "content": [{"type": "text", "text": "RESULT"}],
+                    },
+                },
+                {
+                    "type": "tool",
+                    "id": "t2",
+                    "name": "edit",
+                    "state": {
+                        "status": "error",
+                        "error": {"message": "oldString not found", "type": "x"},
+                    },
+                },
+            ],
+        }
+    }
+    shell = {
+        "slot": "messages",
+        "role": "tool",
+        "ref": {"kind": "part", "messageID": "a1", "partID": "t1", "toolName": "shell"},
+    }
+    edit = {
+        "slot": "messages",
+        "role": "tool",
+        "ref": {"kind": "part", "messageID": "a1", "partID": "t2", "toolName": "edit"},
+    }
+    assert extract_tool_info(shell, messages) == {
+        "name": "shell",
+        "status": "completed",
+        "exit": 1,
+        "error": False,
+        "errorMessage": "",
+        "truncated": True,
+        "truncationMarkers": [],
+    }
+    assert extract_tool_info(edit, messages) == {
+        "name": "edit",
+        "status": "error",
+        "exit": None,
+        "error": True,
+        "errorMessage": "oldString not found",
+        "truncated": False,
+        "truncationMarkers": [],
+    }
+    # the rendered tool text shows the readable error message instead of a dict repr
+    rendered = extract_part_text(edit, {}, messages)
+    assert rendered.endswith("oldString not found")
+    assert "EditError" not in rendered and "message" not in rendered
+    assert extract_tool_info({"slot": "messages", "ref": {"kind": "message", "messageID": "a1"}}, messages) is None
+    assert extract_tool_info(shell, {}) is None
+
+
+def test_truncation_markers_recognise_tool_boilerplate():
+    text = (
+        "line\n[Output truncated. Continue reading with offset: 71]\n"
+        "(Results are truncated: showing first 40 results. Consider using a more specific path.)\n"
+        "[truncated]"
+    )
+    assert truncation_markers(text) == ["Output truncated", "Results truncated", "[truncated]"]
+    assert truncation_markers("normal output") == []
+    assert truncation_markers(None) == []
 
 
 def test_compaction_checkpoint_has_summary_and_recent_sections():

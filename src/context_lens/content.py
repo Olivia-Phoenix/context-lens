@@ -70,10 +70,104 @@ def _render_content_part(entry: Any) -> str | None:
                 lines.append(f"[file: {filename}]")
     error = state.get("error")
     if error:
-        lines.append(str(error))
+        message = error.get("message") if isinstance(error, dict) else None
+        lines.append(message if isinstance(message, str) and message else str(error))
     elif state.get("status") == "error":
         lines.append("[error]")
     return "\n".join(lines)
+
+
+def _tool_entry(
+    part: dict, messages_by_id: dict[str, dict]
+) -> dict | None:
+    """Find the context content entry backing a tool part, if any."""
+    if not isinstance(part, dict) or part.get("slot") != "messages":
+        return None
+    ref = part.get("ref")
+    if not isinstance(ref, dict) or ref.get("kind") != "part":
+        return None
+    message = messages_by_id.get(ref.get("messageID")) if messages_by_id else None
+    if not isinstance(message, dict):
+        return None
+    content = message.get("content")
+    if not isinstance(content, list):
+        return None
+    part_id = ref.get("partID")
+    if part_id:
+        for entry in content:
+            if (
+                isinstance(entry, dict)
+                and entry.get("type") == "tool"
+                and entry.get("id") == part_id
+            ):
+                return entry
+    index = ref.get("index")
+    if isinstance(index, int) and not isinstance(index, bool):
+        if 0 <= index < len(content):
+            entry = content[index]
+            if isinstance(entry, dict) and entry.get("type") == "tool":
+                return entry
+    return None
+
+
+def extract_tool_info(
+    part: dict, messages_by_id: dict[str, dict]
+) -> dict | None:
+    """Structured outcome metadata for a tool part, else None."""
+    try:
+        entry = _tool_entry(part, messages_by_id)
+        if entry is None:
+            return None
+        ref = part.get("ref")
+        state = entry.get("state") if isinstance(entry.get("state"), dict) else {}
+        meta = state.get("metadata") if isinstance(state.get("metadata"), dict) else {}
+        name = entry.get("name")
+        if not isinstance(name, str) or not name:
+            name = ref.get("toolName") if isinstance(ref, dict) else None
+        if not isinstance(name, str) or not name:
+            name = "tool"
+        status = state.get("status")
+        if not isinstance(status, str) or not status:
+            status = "unknown"
+        raw_exit = meta.get("exit")
+        exit_code = (
+            raw_exit
+            if isinstance(raw_exit, int) and not isinstance(raw_exit, bool)
+            else None
+        )
+        error = state.get("error")
+        error_message = ""
+        if isinstance(error, dict):
+            message = error.get("message")
+            error_message = message if isinstance(message, str) else str(error)
+        elif error:
+            error_message = str(error)
+        return {
+            "name": name,
+            "status": status,
+            "exit": exit_code,
+            "error": bool(error) or status == "error",
+            "errorMessage": error_message[:1000],
+            "truncated": meta.get("truncated") is True,
+            "truncationMarkers": [],
+        }
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+
+def truncation_markers(text: str | None) -> list[str]:
+    """Recognised boilerplate truncation markers in a tool result text."""
+    if not isinstance(text, str) or not text:
+        return []
+    found: list[str] = []
+    lowered = text.lower()
+    if "output truncated" in lowered:
+        found.append("Output truncated")
+    if "results are truncated" in lowered:
+        found.append("Results truncated")
+    if "[truncated]" in lowered:
+        found.append("[truncated]")
+    return found
 
 
 def _compaction_sections(message: dict) -> list[dict]:

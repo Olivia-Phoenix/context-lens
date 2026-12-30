@@ -156,13 +156,34 @@ def test_timeline_is_default_and_subagents_is_the_last_block():
     assert 'class="seg-btn on" data-mode="timeline"' in html
     assert 'mode: "timeline"' in js
     assert 'state.mode = "timeline"' in js
-    assert 'state.mode = "groups"' not in js
     overview = html.index('class="card overview"')
     inspector = html.index('class="card inspector"')
     subagents = html.index('id="subagents"')
     main_end = html.index("</main>")
     assert overview < inspector < subagents < main_end
     assert "<section" not in html[subagents:main_end]
+
+
+def test_problems_panel_hooks_exist():
+    html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    for hook in ("problems", "problems-summary", "problems-list"):
+        assert f'id="{hook}"' in html, hook
+    js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    for name in (
+        "function renderProblems()",
+        "renderProblems();",
+        "state.snapshot.problems",
+        "function openProblem(problem)",
+        "state.problemKey",
+        "problem.requestKey",
+        "inspector.scrollIntoView",
+        'el("span", "problem-tag failed", "failed")',
+        'el("span", "problem-tag truncated", "truncated")',
+    ):
+        assert name in js, name
+    css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
+    for selector in (".problems-panel {", ".problem-row {", ".problem-tag.failed {", ".problem-tag.truncated {"):
+        assert selector in css, selector
 
 
 def test_compaction_sections_render_as_labelled_boxes():

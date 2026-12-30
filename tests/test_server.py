@@ -169,6 +169,7 @@ def test_sessions_and_snapshot_endpoints(live_server):
     assert snapshot["subagents"]["count"] == 1
     assert snapshot["subagents"]["items"][0]["id"] == "ses_child"
     assert snapshot["subagents"]["tokens"]["total"] == 113
+    assert snapshot["problems"] == []
     calls_after_snapshot = len(fake.calls)
     assert [call[0] for call in fake.calls[-3:]] == [
         "session_usage",
