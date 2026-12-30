@@ -608,6 +608,28 @@
     }
   }
 
+  function requestTotalKeys(key) {
+    if (key === "pending") {
+      const pending = currentPending();
+      return pending && Array.isArray(pending.items) ? pending.items : [];
+    }
+    return requestKeysFor(key);
+  }
+
+  function requestByteTotal(keys) {
+    let total = 0;
+    for (const key of keys || []) {
+      const item = itemByKey(key);
+      if (item) total += Logic.itemBytes(item);
+    }
+    return total;
+  }
+
+  function appendByteTotal(node, keys, prefix) {
+    node.append(el("span", "rs-sep", "\u00b7"));
+    node.append(el("span", "", (prefix || "") + Logic.formatBytes(requestByteTotal(keys))));
+  }
+
   function renderRequestSummary(key) {
     const summary = byId("request-summary");
     clear(summary);
@@ -629,6 +651,7 @@
       );
       summary.append(el("span", "rs-sep", "·"));
       summary.append(el("span", "", "not yet in the measured prompt"));
+      appendByteTotal(summary, requestTotalKeys("pending"), "total ");
       summary.hidden = false;
       return;
     }
@@ -663,6 +686,7 @@
     } else {
       summary.append(el("span", "pos", "+0 tokens"));
     }
+    appendByteTotal(summary, requestTotalKeys(key), "total ");
     summary.hidden = false;
   }
 
@@ -1009,6 +1033,8 @@
     const meta = el("div", "pv-meta");
     meta.append(el("strong", "", fmtTokens(info.tokens)));
     meta.append(document.createTextNode(" tokens"));
+    meta.append(el("span", "sep", "\u00b7"));
+    meta.append(document.createTextNode(Logic.formatBytes(Logic.itemBytes(info.item))));
     meta.append(el("span", "sep", "·"));
     meta.append(document.createTextNode(info.shareText));
     if (info.item.subtitle) {
@@ -1246,6 +1272,9 @@
           : "+" + fmtTokens(Number(request.added) || 0) + " tokens (est. shares)";
       head.append(el("span", "num", value));
     }
+    head.append(
+      el("span", "num", "total " + Logic.formatBytes(requestByteTotal(keys)))
+    );
     list.append(head);
 
     if (!keys.length) {
@@ -1455,12 +1484,37 @@
     }
   }
 
+  function renderParentLink() {
+    const btn = byId("back-to-parent");
+    if (!btn) return;
+    const session = currentSession();
+    const snapshotSession = state.snapshot && state.snapshot.session ? state.snapshot.session : null;
+    const parent =
+      (session && session.parentID) || (snapshotSession && snapshotSession.parentID) || "";
+    if (!parent) {
+      btn.hidden = true;
+      btn.dataset.parent = "";
+      btn.textContent = "";
+      btn.title = "";
+      return;
+    }
+    const parentSession = state.sessions.find((item) => item.id === parent);
+    btn.hidden = false;
+    btn.dataset.parent = parent;
+    btn.textContent =
+      parentSession && parentSession.title && parentSession.title !== "(untitled)"
+        ? "Back to: " + parentSession.title
+        : "Back to parent context";
+    btn.title = parent + " - parent context";
+  }
+
   function renderAll() {
     renderLiveStatus();
     renderNotice();
     renderWindow();
     renderUsedLine();
     renderSubagents();
+    renderParentLink();
     renderInspector();
   }
 
@@ -1760,6 +1814,10 @@
     });
     byId("refresh-button").addEventListener("click", () => refreshSnapshot(true));
     byId("retry-button").addEventListener("click", () => retry());
+    byId("back-to-parent").addEventListener("click", (event) => {
+      const parent = event.currentTarget.dataset.parent;
+      if (parent) selectSession(parent, { push: true });
+    });
     byId("mode-switch").addEventListener("click", (event) => {
       const button = event.target.closest("[data-mode]");
       if (button) setMode(button.dataset.mode);

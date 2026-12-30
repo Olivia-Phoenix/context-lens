@@ -204,6 +204,12 @@ def test_basic_scenario_semantics() -> None:
         "p7": "reasoning",
         "p8": "tool",
     }
+    # byte sizes: exact UTF-8 bytes of extracted content, raw chars alongside
+    assert snap["items"]["p3"]["chars"] == 13
+    assert snap["items"]["p3"]["bytes"] == 13          # "Hello fixture"
+    assert snap["items"]["p4"]["bytes"] == 24          # "Thinking about greeting."
+    assert snap["items"]["p5"]["bytes"] == 8           # "Hi there"
+    assert snap["items"]["p8"]["bytes"] > 0            # tool text extracted
     # subagents: child (depth 1) and grandchild (depth 2) attributed to alpha
     subs = snap["subagents"]
     assert subs["count"] == 2

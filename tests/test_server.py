@@ -164,6 +164,8 @@ def test_sessions_and_snapshot_endpoints(live_server):
     ]
     assert [r["key"] for r in snapshot["requests"]] == ["10:a1", "20:a2"]
     assert snapshot["session"]["id"] == "ses_x"
+    assert snapshot["session"]["title"] == "Sample"
+    assert snapshot["session"]["parentID"] is None
     assert snapshot["subagents"]["count"] == 1
     assert snapshot["subagents"]["items"][0]["id"] == "ses_child"
     assert snapshot["subagents"]["tokens"]["total"] == 113

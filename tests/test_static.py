@@ -131,3 +131,19 @@ def test_subagent_attribution_hooks_exist():
     assert "Logic.itemColor(rowItem, group.color)" in js
     assert "Logic.itemKindLabel(item.kind," in js
     assert 'row.dataset.kind = rowItem.kind || ""' in js
+
+
+def test_parent_navigation_and_byte_totals_hooks_exist():
+    html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    assert 'id="back-to-parent"' in html
+    js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    for name in (
+        "function renderParentLink()",
+        "renderParentLink();",
+        'dataset.parent = parent',
+        'addEventListener("click", (event) => {',
+        "requestByteTotal(keys)",
+        "appendByteTotal(summary",
+        "Logic.formatBytes(Logic.itemBytes(info.item))",
+    ):
+        assert name in js, name

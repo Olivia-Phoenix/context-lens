@@ -132,6 +132,24 @@
     return fallback || "Context";
   }
 
+  // Byte size of an item: exact UTF-8 bytes of the extracted content when
+  // available, otherwise the raw part's reported char count as a fallback.
+  function itemBytes(item) {
+    if (!item) return 0;
+    const bytes = item.bytes;
+    if (bytes !== null && bytes !== undefined && Number.isFinite(Number(bytes))) {
+      return Math.max(0, Number(bytes));
+    }
+    return Math.max(0, Number(item.chars) || 0);
+  }
+
+  function formatBytes(value) {
+    const n = Math.max(0, Number(value) || 0);
+    if (n >= 1000000) return (n / 1000000).toFixed(1) + " MB";
+    if (n >= 1000) return (n / 1000).toFixed(1) + " kB";
+    return Math.round(n) + " B";
+  }
+
   // Session picker list: root sessions only (subagent sessions are reached by
   // clicking them in the Subagents panel), plus the current session when it is
   // itself a child so the picker always shows where you are.
@@ -157,6 +175,8 @@
     KIND_COLORS: KIND_COLORS,
     itemColor: itemColor,
     itemKindLabel: itemKindLabel,
+    itemBytes: itemBytes,
+    formatBytes: formatBytes,
     visibleSessions: visibleSessions,
     contentCacheKey: contentCacheKey,
     timelineLayout: timelineLayout,

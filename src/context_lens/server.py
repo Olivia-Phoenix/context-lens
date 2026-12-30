@@ -120,9 +120,11 @@ class LensService:
             raw = self.client.session_raw(session_id)
             context = self.client.session_context(session_id)
             sessions = self.sessions()
-            bundle = build_snapshot(
-                usage, raw, context, {"id": session_id}, sessions=sessions
+            session = next(
+                (item for item in sessions if item.get("id") == session_id),
+                {"id": session_id},
             )
+            bundle = build_snapshot(usage, raw, context, session, sessions=sessions)
             with self._lock:
                 self._bundles[session_id] = (self.clock(), bundle)
             return bundle

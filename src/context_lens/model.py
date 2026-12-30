@@ -405,11 +405,14 @@ def build_snapshot(
         key = f"p{index}"
         title = part.get("title")
         text = extract_part_text(part, prompt, messages_by_id)
+        text_bytes = len(text.encode("utf-8")) if isinstance(text, str) else None
         arrival_key = arrival.get(index, "pending")
         items[key] = {
             "key": key,
             "groupId": item_group[index],
             "kind": _item_kind(part),
+            "chars": _int(part.get("chars")),
+            "bytes": text_bytes,
             "name": str(title) if title not in (None, "") else "(untitled)",
             "subtitle": _subtitle(part),
             "tokens": group_item_tokens.get(index, 0),

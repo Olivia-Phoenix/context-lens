@@ -352,3 +352,37 @@ def test_item_kinds_classify_user_reasoning_assistant_tool_system(sample_data):
     snap2 = build_snapshot(usage, raw2, context).snapshot
     assert snap2["items"]["p0"]["kind"] == "reasoning"
     assert snap2["items"]["p1"]["kind"] == "assistant"
+
+
+def test_item_bytes_and_chars_fields(sample_data):
+    usage, raw, context = sample_data
+    snap = build_snapshot(usage, raw, context).snapshot
+    # "Hello": raw chars reported 5, extracted text bytes 5
+    assert snap["items"]["p1"]["chars"] == 5
+    assert snap["items"]["p1"]["bytes"] == 5
+    # extracted tool text exists and is measured in UTF-8 bytes
+    assert snap["items"]["p2"]["bytes"] > 0
+    assert snap["items"]["p2"]["chars"] == 9
+    # a part with non-ASCII text counts bytes, not just codepoints
+    raw_utf8 = {
+        "sessionID": "ses_x",
+        "parts": [
+            dict(raw["parts"][1], index=0, title="Caf\u00e9",
+                 ref={"kind": "message", "messageID": "u1"}),
+        ],
+    }
+    ctx = [{"id": "u1", "type": "user", "text": "Caf\u00e9 \u2615"}]
+    s2 = build_snapshot(usage, raw_utf8, ctx).snapshot
+    text = "Caf\u00e9 \u2615"
+    assert s2["items"]["p0"]["bytes"] == len(text.encode("utf-8"))
+    assert s2["items"]["p0"]["bytes"] > len(text)
+    # no extracted content -> bytes is None (raw chars is the fallback)
+    raw_missing = {
+        "sessionID": "ses_x",
+        "parts": [
+            dict(raw["parts"][1], index=0, ref={"kind": "message", "messageID": "absent"}),
+        ],
+    }
+    s3 = build_snapshot(usage, raw_missing, []).snapshot
+    assert s3["items"]["p0"]["bytes"] is None
+    assert s3["items"]["p0"]["chars"] == 5

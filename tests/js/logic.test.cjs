@@ -133,6 +133,25 @@ test("itemColor and itemKindLabel distinguish user input from agent reasoning", 
   assert.equal(logic.itemKindLabel("other", undefined), "Context");
 });
 
+test("itemBytes prefers exact bytes and falls back to chars", () => {
+  assert.equal(logic.itemBytes({ bytes: 1234, chars: 999 }), 1234);
+  assert.equal(logic.itemBytes({ bytes: 0, chars: 999 }), 0);
+  assert.equal(logic.itemBytes({ bytes: null, chars: 42 }), 42);
+  assert.equal(logic.itemBytes({ chars: "17" }), 17);
+  assert.equal(logic.itemBytes({}), 0);
+  assert.equal(logic.itemBytes(null), 0);
+});
+
+test("formatBytes renders B, kB and MB", () => {
+  assert.equal(logic.formatBytes(0), "0 B");
+  assert.equal(logic.formatBytes(999), "999 B");
+  assert.equal(logic.formatBytes(1000), "1.0 kB");
+  assert.equal(logic.formatBytes(12500), "12.5 kB");
+  assert.equal(logic.formatBytes(1500000), "1.5 MB");
+  assert.equal(logic.formatBytes(-5), "0 B");
+  assert.equal(logic.formatBytes(NaN), "0 B");
+});
+
 test("visibleSessions hides subagent children except the current session", () => {
   const sessions = [
     { id: "ses_root1", title: "Root 1", parentID: null },
