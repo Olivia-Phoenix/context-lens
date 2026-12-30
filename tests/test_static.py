@@ -115,3 +115,14 @@ def test_timeline_keyboard_navigation_wiring_exists():
         'addEventListener("keydown"',
     ):
         assert name in js, name
+
+
+def test_subagent_attribution_hooks_exist():
+    html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    for hook in ("subagents", "subagent-summary", "subagent-list"):
+        assert f'id="{hook}"' in html, hook
+    js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    assert "function renderSubagents()" in js
+    assert "renderSubagents();" in js
+    assert "snapshot.subagents" in js
+    assert "subagent-row" in js

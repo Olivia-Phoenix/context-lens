@@ -3,7 +3,20 @@
     "id": "ses_fixtureBravo000000000002",
     "title": "(untitled)",
     "directory": "C:\\work\\fixture-bravo",
-    "updated": 1760000200000
+    "updated": 1760000200000,
+    "agent": "plan",
+    "parentID": null,
+    "created": 1760000200000,
+    "outcome": "idle",
+    "cost": 0.0,
+    "tokens": {
+      "input": 10,
+      "output": 5,
+      "reasoning": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "total": 15
+    }
   },
   "window": {
     "measured": 1500,
@@ -160,5 +173,53 @@
       "hasContent": true,
       "contentId": "0e1933e45d480c4c"
     }
+  },
+  "subagents": {
+    "count": 1,
+    "tokens": {
+      "input": 40,
+      "output": 5,
+      "reasoning": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "total": 45
+    },
+    "cost": 0.0,
+    "byAgent": [
+      {
+        "agent": "general",
+        "count": 1,
+        "cost": 0.0,
+        "tokens": {
+          "input": 40,
+          "output": 5,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "total": 45
+        }
+      }
+    ],
+    "items": [
+      {
+        "id": "ses_fixtureBravoKid0000000001",
+        "title": "Plan follow-up",
+        "agent": "general",
+        "parentID": "ses_fixtureBravo000000000002",
+        "depth": 1,
+        "outcome": "succeeded",
+        "created": 1760000201000,
+        "updated": 1760000202000,
+        "cost": 0.0,
+        "tokens": {
+          "input": 40,
+          "output": 5,
+          "reasoning": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "total": 45
+        }
+      }
+    ]
   }
 }

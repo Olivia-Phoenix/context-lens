@@ -14,6 +14,20 @@ uv run context-lens --session ses_... --port 8765 --no-open
 
 The page opens in the default browser; Ctrl+C stops the server. It binds only to `127.0.0.1` and only reads from OpenCode.
 
+## Export and diff
+
+```powershell
+uv run context-lens export --session ses_... --out session.json   # or omit --out for stdout
+uv run context-lens diff old.json new.json                        # human-readable diff
+uv run context-lens diff --json old.json new.json                 # machine-readable diff
+```
+
+Exports are JSON documents with the normalized snapshot (including subagent
+attribution: child sessions discovered via `parentID`, with token/cost totals
+and per-agent rollups), item contents, and an `exportedAt` timestamp. Diffing
+two exports shows the window/group/item/request/subagent changes between them.
+Exports contain transcript text: keep them local and clean up temporary exports.
+
 ## Test
 
 ```powershell

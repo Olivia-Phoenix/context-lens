@@ -1403,11 +1403,46 @@
     renderPreview();
   }
 
+  function renderSubagents() {
+    const box = byId("subagents");
+    const summary = byId("subagent-summary");
+    const list = byId("subagent-list");
+    if (!box || !summary || !list) return;
+    clear(list);
+    const subs = state.snapshot && state.snapshot.subagents;
+    if (!subs || !(Number(subs.count) > 0)) {
+      box.hidden = true;
+      summary.textContent = "";
+      return;
+    }
+    box.hidden = false;
+    const t = subs.tokens || {};
+    const parts = [
+      Number(subs.count) + (Number(subs.count) === 1 ? " session" : " sessions"),
+      fmtTokens(t.total) + " tokens",
+      fmtTokens(t.input) + " in / " + fmtTokens(t.output) + " out / " + fmtTokens(t.reasoning) + " reasoning / " + fmtTokens(t.cacheRead) + " cache read",
+    ];
+    if (Number(subs.cost) > 0) parts.push("$" + Number(subs.cost).toFixed(2));
+    summary.textContent = parts.join(" \u00b7 ");
+    for (const item of subs.items || []) {
+      const row = el("div", "subagent-row");
+      row.append(el("span", "subagent-agent", item.agent || "agent"));
+      row.append(el("span", "subagent-title", item.title || "(untitled)"));
+      const tk = item.tokens || {};
+      const nums = fmtTokens(tk.total) + " tokens";
+      row.append(el("span", "subagent-tokens num", nums));
+      if (Number(item.depth) > 1) row.append(el("span", "subagent-depth", "depth " + item.depth));
+      if (item.id) row.title = item.id;
+      list.append(row);
+    }
+  }
+
   function renderAll() {
     renderLiveStatus();
     renderNotice();
     renderWindow();
     renderUsedLine();
+    renderSubagents();
     renderInspector();
   }
 

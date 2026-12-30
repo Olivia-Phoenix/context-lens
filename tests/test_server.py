@@ -35,6 +35,22 @@ class FakeClient:
                 "location": {"directory": "D:\\other"},
                 "time": {"updated": 20},
             },
+            {
+                "id": "ses_child",
+                "parentID": "ses_x",
+                "agent": "general",
+                "title": "Child task",
+                "location": {"directory": "D:\\work"},
+                "time": {"created": 15, "updated": 25},
+                "outcome": "succeeded",
+                "cost": 0.01,
+                "tokens": {
+                    "input": 10,
+                    "output": 2,
+                    "reasoning": 1,
+                    "cache": {"read": 100, "write": 0},
+                },
+            },
         ]
 
     def _check(self):
@@ -109,6 +125,7 @@ def test_sessions_and_snapshot_endpoints(live_server):
     assert body["data"]["defaultSession"] == "ses_x"
     assert [s["id"] for s in body["data"]["sessions"]] == [
         "ses_x",
+        "ses_child",
         "ses_other",
         "ses_old",
     ]
@@ -117,7 +134,22 @@ def test_sessions_and_snapshot_endpoints(live_server):
         "title": "Sample",
         "directory": "D:\\work",
         "updated": 30,
+        "agent": "",
+        "parentID": None,
+        "created": 0,
+        "outcome": "",
+        "cost": 0.0,
+        "tokens": {
+            "input": 0,
+            "output": 0,
+            "reasoning": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0,
+        },
     }
+    assert body["data"]["sessions"][1]["parentID"] == "ses_x"
+    assert body["data"]["sessions"][1]["tokens"]["total"] == 113
 
     status, _, body = get_json(base + "/api/sessions/ses_x/snapshot")
     assert status == 200
@@ -132,6 +164,9 @@ def test_sessions_and_snapshot_endpoints(live_server):
     ]
     assert [r["key"] for r in snapshot["requests"]] == ["10:a1", "20:a2"]
     assert snapshot["session"]["id"] == "ses_x"
+    assert snapshot["subagents"]["count"] == 1
+    assert snapshot["subagents"]["items"][0]["id"] == "ses_child"
+    assert snapshot["subagents"]["tokens"]["total"] == 113
     calls_after_snapshot = len(fake.calls)
     assert [call[0] for call in fake.calls[-3:]] == [
         "session_usage",
@@ -146,7 +181,8 @@ def test_sessions_and_snapshot_endpoints(live_server):
     now[0] += 1.1
     status, _, _ = get_json(base + "/api/sessions/ses_x/snapshot")
     assert status == 200
-    assert len(fake.calls) == calls_after_snapshot + 3
+    # sessions list (for subagent attribution) + usage + raw + context
+    assert len(fake.calls) == calls_after_snapshot + 4
 
 
 def test_content_endpoint_and_unknown_item(live_server):

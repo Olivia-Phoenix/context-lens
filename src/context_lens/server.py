@@ -33,6 +33,8 @@ SECURITY_HEADERS: dict[str, str] = {
     ),
 }
 
+SESSIONS_LIMIT = 100
+
 SNAPSHOT_RE = re.compile(r"^/api/sessions/([^/]+)/snapshot$")
 CONTENT_RE = re.compile(r"^/api/sessions/([^/]+)/items/([^/]+)/content$")
 ITEM_KEY_RE = re.compile(r"^p\d+$")
@@ -77,7 +79,8 @@ class LensService:
             if self._sessions is not None and now - self._sessions[0] < self.cache_ttl:
                 return [dict(session) for session in self._sessions[1]]
 
-        raw_sessions = self.client.list_sessions(limit=20)
+        # Ask for enough sessions to see subagent children of recent sessions.
+        raw_sessions = self.client.list_sessions(limit=SESSIONS_LIMIT)
         summaries: list[dict] = []
         if isinstance(raw_sessions, list):
             for item in raw_sessions:
@@ -116,7 +119,10 @@ class LensService:
             usage = self.client.session_usage(session_id)
             raw = self.client.session_raw(session_id)
             context = self.client.session_context(session_id)
-            bundle = build_snapshot(usage, raw, context, {"id": session_id})
+            sessions = self.sessions()
+            bundle = build_snapshot(
+                usage, raw, context, {"id": session_id}, sessions=sessions
+            )
             with self._lock:
                 self._bundles[session_id] = (self.clock(), bundle)
             return bundle

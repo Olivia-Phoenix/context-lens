@@ -46,18 +46,160 @@ def allocate(total: int, weights: Sequence[int]) -> list[int]:
     return shares
 
 
+def _tokens(raw_tokens: Any) -> dict:
+    tokens = _dict(raw_tokens)
+    if "cache" in tokens:
+        cache = _dict(tokens.get("cache"))
+        cache_read = cache.get("read")
+        cache_write = cache.get("write")
+    else:
+        cache_read = tokens.get("cacheRead")
+        cache_write = tokens.get("cacheWrite")
+    inp = max(0, _int(tokens.get("input")))
+    outp = max(0, _int(tokens.get("output")))
+    reasoning = max(0, _int(tokens.get("reasoning")))
+    cache_read = max(0, _int(cache_read))
+    cache_write = max(0, _int(cache_write))
+    return {
+        "input": inp,
+        "output": outp,
+        "reasoning": reasoning,
+        "cacheRead": cache_read,
+        "cacheWrite": cache_write,
+        "total": inp + outp + reasoning + cache_read + cache_write,
+    }
+
+
+def _cost(value: Any) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def normalize_session(raw: dict) -> dict:
     raw = _dict(raw)
     location = _dict(raw.get("location"))
     time_info = _dict(raw.get("time"))
     title = raw.get("title")
     title = title.strip() if isinstance(title, str) else ""
+    parent = raw.get("parentID")
+    parent_id = parent if isinstance(parent, str) and parent else None
+    directory = location.get("directory") if location else raw.get("directory")
+    updated = time_info.get("updated") if time_info else raw.get("updated")
+    created = time_info.get("created") if time_info else raw.get("created")
     return {
         "id": str(raw.get("id") or ""),
         "title": title or "(untitled)",
-        "directory": str(location.get("directory") or ""),
-        "updated": _int(time_info.get("updated")),
+        "directory": str(directory or ""),
+        "updated": _int(updated),
+        "agent": str(raw.get("agent") or ""),
+        "parentID": parent_id,
+        "created": _int(created),
+        "outcome": str(raw.get("outcome") or ""),
+        "cost": _cost(raw.get("cost")),
+        "tokens": _tokens(raw.get("tokens")),
     }
+
+
+def _zero_tokens() -> dict:
+    return {
+        "input": 0,
+        "output": 0,
+        "reasoning": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "total": 0,
+    }
+
+
+def _add_tokens(into: dict, tokens: Any) -> None:
+    tokens = _dict(tokens)
+    for key in ("input", "output", "reasoning", "cacheRead", "cacheWrite", "total"):
+        into[key] += max(0, _int(tokens.get(key)))
+
+
+def build_subagents(sessions: Sequence[Any] | None, parent_id: str | None) -> dict:
+    """Attribute descendant sessions (OpenCode child sessions via parentID).
+
+    OpenCode spawns subagents as child sessions whose summary carries
+    ``parentID``.  Returns totals (count, tokens, cost), per-agent totals and
+    a deterministic breadth-first item list (depth 1 = direct child, deeper
+    descendants included).  Cycles and malformed entries are ignored.
+    """
+    result: dict = {
+        "count": 0,
+        "tokens": _zero_tokens(),
+        "cost": 0.0,
+        "byAgent": [],
+        "items": [],
+    }
+    if not parent_id or not isinstance(sessions, (list, tuple)):
+        return result
+
+    children: dict[str, list[dict]] = {}
+    for raw in sessions:
+        if not isinstance(raw, dict):
+            continue
+        item = normalize_session(raw)
+        pid = item.get("parentID")
+        if pid and item["id"]:
+            children.setdefault(pid, []).append(item)
+    for pid in children:
+        children[pid].sort(key=lambda s: (s.get("created") or 0, s.get("id") or ""))
+
+    seen: set[str] = {parent_id}
+    queue: list[tuple[dict, int]] = [
+        (child, 1) for child in children.get(parent_id, [])
+    ]
+    by_agent: dict[str, dict] = {}
+    items: list[dict] = []
+    while queue:
+        item, depth = queue.pop(0)
+        sid = item["id"]
+        if sid in seen:
+            continue
+        seen.add(sid)
+        entry = {
+            "id": sid,
+            "title": item["title"],
+            "agent": item["agent"],
+            "parentID": item.get("parentID"),
+            "depth": depth,
+            "outcome": item.get("outcome", ""),
+            "created": item.get("created", 0),
+            "updated": item.get("updated", 0),
+            "cost": item.get("cost", 0.0),
+            "tokens": dict(item.get("tokens") or _zero_tokens()),
+        }
+        items.append(entry)
+        result["count"] += 1
+        _add_tokens(result["tokens"], entry["tokens"])
+        result["cost"] += entry["cost"]
+        agent = entry["agent"] or "unknown"
+        slot = by_agent.get(agent)
+        if slot is None:
+            slot = {
+                "agent": agent,
+                "count": 0,
+                "cost": 0.0,
+                "tokens": _zero_tokens(),
+            }
+            by_agent[agent] = slot
+        slot["count"] += 1
+        slot["cost"] += entry["cost"]
+        _add_tokens(slot["tokens"], entry["tokens"])
+        for child in children.get(sid, []):
+            queue.append((child, depth + 1))
+
+    result["cost"] = round(result["cost"], 6)
+    result["byAgent"] = []
+    for key in sorted(by_agent):
+        slot = by_agent[key]
+        slot["cost"] = round(slot["cost"], 6)
+        result["byAgent"].append(slot)
+    result["items"] = items
+    return result
 
 
 def _window(usage: dict) -> dict:
@@ -141,6 +283,7 @@ def build_snapshot(
     raw: dict,
     context: list[dict],
     session: dict | None = None,
+    sessions: Sequence[Any] | None = None,
 ) -> SnapshotBundle:
     usage = _dict(usage)
     raw = _dict(raw)
@@ -318,4 +461,11 @@ def build_snapshot(
         "pending": pending,
         "items": items,
     }
+    session_id = str(
+        usage.get("sessionID")
+        or raw.get("sessionID")
+        or default_session.get("id")
+        or ""
+    )
+    snapshot["subagents"] = build_subagents(sessions, session_id)
     return SnapshotBundle(snapshot=snapshot, contents=contents)

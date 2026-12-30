@@ -13,6 +13,34 @@
     "location": { "directory": "C:\\work\\fixture-alpha" }
   },
   {
+    "id": "ses_fixtureAlphaKid000000001",
+    "parentID": "ses_fixtureAlpha000000000001",
+    "projectID": "proj_fixture0000000000000000000000000001",
+    "agent": "general",
+    "model": { "id": "fixture-model", "providerID": "fixture-provider", "variant": "low" },
+    "cost": 0.01,
+    "tokens": { "input": 100, "output": 20, "reasoning": 5, "cache": { "read": 500, "write": 0 } },
+    "outcome": "succeeded",
+    "time": { "created": 1760000005000, "updated": 1760000006000, "busy": 1760000005500, "idle": 1760000005900, "viewed": 1760000005900 },
+    "title": "Review fixture task",
+    "permissions": [],
+    "location": { "directory": "C:\\work\\fixture-alpha" }
+  },
+  {
+    "id": "ses_fixtureAlphaKid000000002",
+    "parentID": "ses_fixtureAlphaKid000000001",
+    "projectID": "proj_fixture0000000000000000000000000001",
+    "agent": "explore",
+    "model": { "id": "fixture-model", "providerID": "fixture-provider", "variant": "low" },
+    "cost": 0.002,
+    "tokens": { "input": 50, "output": 10, "reasoning": 0, "cache": { "read": 100, "write": 0 } },
+    "outcome": "succeeded",
+    "time": { "created": 1760000005500, "updated": 1760000005800, "busy": 1760000005600, "idle": 1760000005700, "viewed": 1760000005700 },
+    "title": "Nested helper",
+    "permissions": [],
+    "location": { "directory": "C:\\work\\fixture-alpha" }
+  },
+  {
     "id": "ses_fixtureBravo000000000002",
     "projectID": "proj_fixture0000000000000000000000000001",
     "agent": "plan",
@@ -22,6 +50,20 @@
     "outcome": "idle",
     "time": { "created": 1760000200000, "updated": 1760000200000, "busy": 1760000200000, "idle": 1760000200000, "viewed": 1760000200000 },
     "title": "   ",
+    "permissions": [],
+    "location": { "directory": "C:\\work\\fixture-bravo" }
+  },
+  {
+    "id": "ses_fixtureBravoKid0000000001",
+    "parentID": "ses_fixtureBravo000000000002",
+    "projectID": "proj_fixture0000000000000000000000000001",
+    "agent": "general",
+    "model": { "id": "fixture-model", "providerID": "fixture-provider", "variant": "low" },
+    "cost": 0,
+    "tokens": { "input": 40, "output": 5, "reasoning": 0, "cache": { "read": 0, "write": 0 } },
+    "outcome": "succeeded",
+    "time": { "created": 1760000201000, "updated": 1760000202000, "busy": 1760000201500, "idle": 1760000201800, "viewed": 1760000201800 },
+    "title": "Plan follow-up",
     "permissions": [],
     "location": { "directory": "C:\\work\\fixture-bravo" }
   }

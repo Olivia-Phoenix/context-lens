@@ -16,18 +16,37 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
   `^ses_[A-Za-z0-9]+$`.
 - `src/context_lens/model.py` — turns usage/raw/context responses into the
   normalized snapshot (groups, bands, timeline requests, tokens, items, labels
-  for measured vs estimated numbers).
+  for measured vs estimated numbers; `normalize_session` and `build_subagents`
+  attribute child sessions via `parentID`, recursively, with token/cost
+  totals and per-agent rollups). Snapshot carries `subagents` (count, tokens,
+  cost, byAgent, breadth-first items with depth).
+- `src/context_lens/exporting.py` — `build_export(client, session_id)` builds
+  the portable JSON export (`format: context-lens-export`, version 1:
+  exportedAt, session, snapshot incl. subagents, contents);
+  `validate_export` rejects malformed documents.
+- `src/context_lens/diffing.py` — `diff_exports(old, new)` (window delta,
+  changed groups, added/removed/changed items with content-change and
+  group-move info, request changes, subagent changes) and
+  `format_diff_text(diff)`.
 - `src/context_lens/groups.py` — group classification; `content.py` — item
   content selection/truncation; `timeline.py` — pure zoom/scroll/key-step
   helpers.
 - `src/context_lens/server.py` — stdlib HTTP server (`ThreadingHTTPServer`),
   JSON endpoints, static file serving, read-only caching/polling logic.
-- `src/context_lens/cli.py` — argparse entry point; default-session resolution
-  (`--session` → `$OPENCODE_SESSION_ID` → session whose directory matches cwd
-  → most recent); binds `127.0.0.1` (port 0 = free port) and opens the browser.
+  `LensService` caches the session list (`SESSIONS_LIMIT = 100`, enough to see
+  subagent children) and passes it to `build_snapshot` for attribution.
+- `src/context_lens/cli.py` — argparse entry point. Default (no subcommand):
+  serve the viewer; binds `127.0.0.1` (port 0 = free port) and opens the
+  browser. Subcommands: `export` (writes a JSON export to `--out` or stdout;
+  defaults to the same session resolution) and `diff OLD NEW [--json]`
+  (compares two export files; no OpenCode access). Default-session resolution:
+  `--session` → `$OPENCODE_SESSION_ID` → session whose directory matches cwd
+  → most recent.
 - `src/context_lens/web/` — `index.html`, `styles.css`, `app.js` (UI),
-  `logic.js` (pure JS helpers, tested under `node --test`).
-- `tests/` — pytest suite (46 tests). `tests/js/logic.test.cjs` is the node
+  `logic.js` (pure JS helpers, tested under `node --test`). `renderSubagents`
+  shows the snapshot's `subagents` attribution (summary + per-child rows,
+  textContent only).
+- `tests/` — pytest suite (56 tests). `tests/js/logic.test.cjs` is the node
   frontend-logic test, run from `tests/test_js_logic.py` (which skips when
   `node` is absent — the gate script runs it explicitly so it cannot be
   skipped silently).
@@ -73,17 +92,24 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
    content, session ids, user paths or personal information into
    `tests/fixtures/`; when recording new shapes from a live session, extract
    field names/shapes only and hand-write the values.
+9. **Exports contain transcript text.** `context-lens export` writes only to
+   stdout or the user-named `--out` file (never into OpenCode or the repo);
+   diff/export still only use `opencode api get`. Treat export files as
+   sensitive local artifacts and clean up temp exports.
 
 ## Commands
 
 ```powershell
 uv sync                                   # once
-uv run pytest -q                          # 46 tests (includes node logic test if node is on PATH)
+uv run pytest -q                          # 56 tests (includes node logic test if node is on PATH)
 UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py   # regenerate golden outputs (review diff)
 node --test tests/js/logic.test.cjs       # explicit frontend-logic test (requires node)
 uv run python scripts/gate.py             # gate: pytest + explicit node test, with timeouts
 uv run context-lens                       # default session; opens browser
 uv run context-lens --session ses_... --port 8765 --no-open
+uv run context-lens export --session ses_... --out session.json   # JSON export (or stdout)
+uv run context-lens diff old.json new.json                        # text diff
+uv run context-lens diff --json old.json new.json                 # machine-readable diff
 ```
 
 The gate (`scripts/gate.py`) exits non-zero if pytest fails, if `node` is

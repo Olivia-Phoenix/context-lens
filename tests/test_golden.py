@@ -70,7 +70,12 @@ def _fixture_client(scenario: str) -> tuple[OpenCodeClient, _FakeRunner, dict[st
     }
     runner = _FakeRunner(responses)
     client = OpenCodeClient(binary="opencode-fixture", runner=runner)
-    return client, runner, {"usage": usage, "raw": raw, "context": context}
+    return client, runner, {
+        "usage": usage,
+        "raw": raw,
+        "context": context,
+        "sessions": sessions,
+    }
 
 
 def _update_golden() -> bool:
@@ -85,8 +90,13 @@ def test_sessions_fixture_golden() -> None:
         _write(golden, got)
         return
     assert got == _load(golden)
-    assert got[0]["title"] == "Fixture alpha"
-    assert got[1]["title"] == "(untitled)"
+    by_id = {item["id"]: item for item in got}
+    assert by_id["ses_fixtureAlpha000000000001"]["title"] == "Fixture alpha"
+    assert by_id["ses_fixtureBravo000000000002"]["title"] == "(untitled)"
+    assert (
+        by_id["ses_fixtureAlphaKid000000001"]["parentID"]
+        == "ses_fixtureAlpha000000000001"
+    )
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS)
@@ -124,7 +134,7 @@ def test_fixture_shapes_match_contract(scenario: str) -> None:
 @pytest.mark.parametrize("scenario", SCENARIOS)
 def test_scenario_golden(scenario: str) -> None:
     """Drive the adapter with fixture responses and compare to golden output."""
-    client, runner, _ = _fixture_client(scenario)
+    client, runner, fx = _fixture_client(scenario)
     folder = FIXTURES / scenario
     usage_fixture = _load(folder / "usage.json")
     sid = usage_fixture["sessionID"]
@@ -141,7 +151,7 @@ def test_scenario_golden(scenario: str) -> None:
     assert runner.commands
     assert all(cmd[1:3] == ["api", "get"] for cmd in runner.commands)
 
-    bundle = build_snapshot(usage, raw, context, session)
+    bundle = build_snapshot(usage, raw, context, session, sessions=fx["sessions"])
     snap_path = folder / "golden_snapshot.json"
     contents_path = folder / "golden_contents.json"
     if _update_golden():
@@ -153,7 +163,7 @@ def test_scenario_golden(scenario: str) -> None:
 
 
 def test_basic_scenario_semantics() -> None:
-    client, _, _ = _fixture_client("basic")
+    client, _, fx = _fixture_client("basic")
     sid = "ses_fixtureAlpha000000000001"
     session = next(
         normalize_session(item)
@@ -165,6 +175,7 @@ def test_basic_scenario_semantics() -> None:
         client.session_raw(sid),
         client.session_context(sid),
         session,
+        sessions=fx["sessions"],
     )
     snap = bundle.snapshot
     assert snap["window"]["estimated"] is False
@@ -181,10 +192,24 @@ def test_basic_scenario_semantics() -> None:
     assert set(snap["pending"]["items"]) == {"p6", "p7", "p8"}
     # every part here has readable content in this scenario
     assert all(item["hasContent"] for item in snap["items"].values())
+    # subagents: child (depth 1) and grandchild (depth 2) attributed to alpha
+    subs = snap["subagents"]
+    assert subs["count"] == 2
+    assert [item["id"] for item in subs["items"]] == [
+        "ses_fixtureAlphaKid000000001",
+        "ses_fixtureAlphaKid000000002",
+    ]
+    assert [item["depth"] for item in subs["items"]] == [1, 2]
+    assert [item["agent"] for item in subs["items"]] == ["general", "explore"]
+    assert subs["tokens"]["total"] == 785
+    assert subs["tokens"]["input"] == 150
+    assert subs["tokens"]["cacheRead"] == 600
+    assert subs["cost"] == 0.012
+    assert [slot["agent"] for slot in subs["byAgent"]] == ["explore", "general"]
 
 
 def test_estimated_compacted_scenario_semantics() -> None:
-    client, _, _ = _fixture_client("estimated")
+    client, _, fx = _fixture_client("estimated")
     sid = "ses_fixtureBravo000000000002"
     session = next(
         normalize_session(item)
@@ -196,6 +221,7 @@ def test_estimated_compacted_scenario_semantics() -> None:
         client.session_raw(sid),
         client.session_context(sid),
         session,
+        sessions=fx["sessions"],
     )
     snap = bundle.snapshot
     assert snap["window"]["estimated"] is True
@@ -211,3 +237,8 @@ def test_estimated_compacted_scenario_semantics() -> None:
     assert set(snap["requestItems"][keys[0]]) == {"p0", "p1"}
     assert snap["requestItems"][keys[1]] == []
     assert set(snap["pending"]["items"]) == {"p3"}
+    subs = snap["subagents"]
+    assert subs["count"] == 1
+    assert subs["items"][0]["id"] == "ses_fixtureBravoKid0000000001"
+    assert subs["items"][0]["depth"] == 1
+    assert subs["tokens"]["total"] == 45

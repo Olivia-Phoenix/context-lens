@@ -1,4 +1,10 @@
-from context_lens.model import SnapshotBundle, allocate, build_snapshot, normalize_session
+from context_lens.model import (
+    SnapshotBundle,
+    allocate,
+    build_snapshot,
+    build_subagents,
+    normalize_session,
+)
 
 
 def test_allocate_is_exact_largest_remainder():
@@ -213,4 +219,113 @@ def test_normalize_session():
         "title": "(untitled)",
         "directory": "D:\\work",
         "updated": 42,
+        "agent": "",
+        "parentID": None,
+        "created": 0,
+        "outcome": "",
+        "cost": 0.0,
+        "tokens": {
+            "input": 0,
+            "output": 0,
+            "reasoning": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0,
+        },
     }
+
+
+def test_normalize_session_with_parent_and_tokens():
+    raw = {
+        "id": "ses_child",
+        "parentID": "ses_parent",
+        "agent": "general",
+        "title": " Review task ",
+        "location": {"directory": "D:\\work"},
+        "time": {"created": 10, "updated": 20},
+        "outcome": "succeeded",
+        "cost": 0.5,
+        "tokens": {
+            "input": 100,
+            "output": 20,
+            "reasoning": 5,
+            "cache": {"read": 300, "write": 7},
+        },
+    }
+    got = normalize_session(raw)
+    assert got["parentID"] == "ses_parent"
+    assert got["agent"] == "general"
+    assert got["title"] == "Review task"
+    assert got["created"] == 10
+    assert got["updated"] == 20
+    assert got["cost"] == 0.5
+    assert got["tokens"] == {
+        "input": 100,
+        "output": 20,
+        "reasoning": 5,
+        "cacheRead": 300,
+        "cacheWrite": 7,
+        "total": 432,
+    }
+    # idempotent on already-normalized summary
+    assert normalize_session(got) == got
+
+
+def test_build_subagents_attribution_and_cycles():
+    sessions = [
+        {"id": "ses_root", "time": {"created": 0, "updated": 100}},
+        {
+            "id": "ses_child_b",
+            "parentID": "ses_root",
+            "agent": "general",
+            "title": "Second child",
+            "time": {"created": 30, "updated": 40},
+            "tokens": {"input": 10, "output": 5, "cache": {"read": 20}},
+            "cost": 0.25,
+        },
+        {
+            "id": "ses_child_a",
+            "parentID": "ses_root",
+            "agent": "general",
+            "title": "First child",
+            "time": {"created": 10, "updated": 20},
+            "tokens": {"input": 100, "output": 10, "reasoning": 5, "cache": {"read": 300}},
+            "cost": 0.5,
+        },
+        {
+            "id": "ses_grandchild",
+            "parentID": "ses_child_a",
+            "agent": "explore",
+            "title": "Grandchild",
+            "time": {"created": 15, "updated": 18},
+            "tokens": {"input": 7, "output": 3, "cache": {"read": 0}},
+        },
+        {"id": "ses_other", "parentID": "ses_unrelated"},
+        "not-a-dict",
+        {"id": "ses_cycle", "parentID": "ses_cycle"},
+    ]
+    got = build_subagents(sessions, "ses_root")
+    assert got["count"] == 3
+    # breadth-first, children sorted by created then id
+    assert [item["id"] for item in got["items"]] == [
+        "ses_child_a",
+        "ses_child_b",
+        "ses_grandchild",
+    ]
+    assert [item["depth"] for item in got["items"]] == [1, 1, 2]
+    assert got["tokens"] == {
+        "input": 117,
+        "output": 18,
+        "reasoning": 5,
+        "cacheRead": 320,
+        "cacheWrite": 0,
+        "total": 460,
+    }
+    assert got["cost"] == 0.75
+    assert [slot["agent"] for slot in got["byAgent"]] == ["explore", "general"]
+    assert got["byAgent"][1]["count"] == 2
+    assert got["byAgent"][1]["tokens"]["total"] == 450
+    # unrelated/degenerate inputs are harmless
+    assert build_subagents(sessions, "ses_nothing")["count"] == 0
+    assert build_subagents(None, "ses_root")["count"] == 0
+    assert build_subagents(sessions, None)["count"] == 0
