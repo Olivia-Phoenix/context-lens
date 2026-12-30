@@ -78,6 +78,50 @@ def test_sample_snapshot_scales_groups_items_requests_and_pending(sample_data):
     )
 
 
+def test_compaction_checkpoint_kind_bytes_and_sections(sample_data):
+    import copy
+
+    usage, raw, context = copy.deepcopy(sample_data)
+    raw["parts"].append(
+        {
+            "index": 4,
+            "slot": "messages",
+            "wire": "messages[3]",
+            "role": "user",
+            "category": "compaction",
+            "title": "Compaction checkpoint",
+            "chars": 500,
+            "tokens": 20,
+            "offsetTokens": 75,
+            "ref": {"kind": "compaction", "messageID": "c1"},
+        }
+    )
+    context.append(
+        {
+            "id": "c1",
+            "type": "compaction",
+            "summary": "Summary text",
+            "metadata": {"recent": "Recent text"},
+        }
+    )
+    bundle = build_snapshot(usage, raw, context)
+    item = bundle.snapshot["items"]["p4"]
+    assert item["groupId"] == "compaction"
+    assert item["kind"] == "compaction"
+    assert item["hasContent"] is True
+    assert "Summary" in item["preview"] and "Recent text" in item["preview"]
+    content = bundle.contents["p4"]
+    assert content["sections"] == [
+        {"label": "Summary", "text": "Summary text"},
+        {"label": "Recent messages", "text": "Recent text"},
+    ]
+    expected_text = "Summary\nSummary text\n\nRecent messages\nRecent text"
+    assert content["text"] == expected_text
+    assert item["bytes"] == len(expected_text.encode("utf-8"))
+    # ordinary items carry no sections key
+    assert "sections" not in bundle.contents["p1"]
+
+
 def test_estimated_fallback_and_window_edges(sample_data):
     usage, raw, context = sample_data
     usage["window"] = {

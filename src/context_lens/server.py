@@ -143,11 +143,15 @@ class LensService:
         content = bundle.contents.get(item_key)
         if content is None:
             raise NotFound("That context item is not in the current snapshot.")
-        return {
+        payload = {
             "key": item_key,
             "text": content["text"],
             "truncated": bool(content["truncated"]),
         }
+        sections = content.get("sections")
+        if isinstance(sections, list) and sections:
+            payload["sections"] = sections
+        return payload
 
 
 class LensHttpServer(ThreadingHTTPServer):

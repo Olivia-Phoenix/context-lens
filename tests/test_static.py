@@ -163,3 +163,17 @@ def test_timeline_is_default_and_subagents_is_the_last_block():
     main_end = html.index("</main>")
     assert overview < inspector < subagents < main_end
     assert "<section" not in html[subagents:main_end]
+
+
+def test_compaction_sections_render_as_labelled_boxes():
+    js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
+    for name in (
+        "Array.isArray(cached.sections) && cached.sections.length",
+        'el("section", "pv-section")',
+        'el("div", "pv-section-label", section.label)',
+        "Array.isArray(data.sections)",
+    ):
+        assert name in js, name
+    for selector in (".pv-sections {", ".pv-section {", ".pv-section-label {"):
+        assert selector in css, selector

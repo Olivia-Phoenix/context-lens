@@ -128,6 +128,7 @@ test("itemColor and itemKindLabel distinguish user input from agent reasoning", 
   assert.equal(logic.itemKindLabel("user", "x"), "Your input");
   assert.equal(logic.itemKindLabel("reasoning", "x"), "Agent reasoning");
   assert.equal(logic.itemKindLabel("assistant", "x"), "Agent text");
+  assert.equal(logic.itemKindLabel("compaction", "x"), "Compaction checkpoint");
   assert.equal(logic.itemKindLabel("tool", "shell · tool"), "shell · tool");
   assert.equal(logic.itemKindLabel(undefined, "context"), "context");
   assert.equal(logic.itemKindLabel("other", undefined), "Context");

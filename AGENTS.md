@@ -21,10 +21,13 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
   totals and per-agent rollups). Snapshot carries `subagents` (count, tokens,
   cost, byAgent, breadth-first items with depth). Each item carries a
   semantic `kind` (`user`, `reasoning`, `assistant`, `tool`, `system`,
-  `other`) derived from slot/role/category/ref; UI colors user input blue
-  and agent reasoning violet inside the Chat & reasoning group. Items also
-  carry `chars` (raw part count) and `bytes` (exact UTF-8 length of the
-  extracted content, or null when no content was extracted).
+  `compaction`, `other`) derived from slot/role/category/ref; UI colors user
+  input blue and agent reasoning violet inside the Chat & reasoning group.
+  Items also carry `chars` (raw part count) and `bytes` (exact UTF-8 length of
+  the extracted content, or null when no content was extracted). Compaction
+  checkpoints (`ref.kind == "compaction"`) read the context message's
+  `summary` and `metadata.recent` strings; their content entry carries
+  `sections` (`[{label, text}]`) for labelled display.
 - `src/context_lens/exporting.py` — `build_export(client, session_id)` builds
   the portable JSON export (`format: context-lens-export`, version 1:
   exportedAt, session, snapshot incl. subagents, contents);
@@ -55,12 +58,14 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
   reasoning", "Agent text"); list rows set `data-kind` so CSS can accent the
   subtitle. `itemBytes`/`formatBytes` power byte totals: the timeline request
   summary/list head shows the total bytes of the highlighted entry's items,
-  and the preview meta shows the selected item's byte count. A
+  and the preview meta shows the selected item's byte count. Content with
+  `sections` (compaction checkpoints) renders as labelled boxes ("Summary",
+  "Recent messages"); the `/content` endpoint passes `sections` through. A
   `back-to-parent` button appears for child sessions (parentID) and switches
   to the parent session. Timeline is the default line mode (reset on session
   switch); the Subagents panel is its own card after the inspector, the
   lowest block on the page.
-- `tests/` — pytest suite (69 tests). `tests/js/logic.test.cjs` is the node
+- `tests/` — pytest suite (73 tests). `tests/js/logic.test.cjs` is the node
   frontend-logic test, run from `tests/test_js_logic.py` (which skips when
   `node` is absent — the gate script runs it explicitly so it cannot be
   skipped silently).
@@ -121,7 +126,7 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
 
 ```powershell
 uv sync                                   # once
-uv run pytest -q                          # 69 tests (includes node logic test if node is on PATH)
+uv run pytest -q                          # 73 tests (includes node logic test if node is on PATH)
 uv run python scripts/install.py          # install `context-lens` as a uv tool (global command)
 uv run python scripts/install.py --uninstall   # remove the installed tool
 UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py   # regenerate golden outputs (review diff)

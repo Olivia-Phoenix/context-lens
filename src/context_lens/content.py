@@ -76,6 +76,39 @@ def _render_content_part(entry: Any) -> str | None:
     return "\n".join(lines)
 
 
+def _compaction_sections(message: dict) -> list[dict]:
+    """Labelled text blocks of an OpenCode compaction checkpoint."""
+    sections: list[dict] = []
+    summary = message.get("summary")
+    if isinstance(summary, str) and summary:
+        sections.append({"label": "Summary", "text": summary})
+    metadata = message.get("metadata")
+    if isinstance(metadata, dict):
+        recent = metadata.get("recent")
+        if isinstance(recent, str) and recent:
+            sections.append({"label": "Recent messages", "text": recent})
+    return sections
+
+
+def extract_part_sections(
+    part: dict, prompt: dict, messages_by_id: dict[str, dict]
+) -> list[dict] | None:
+    """Labelled sections for a compaction checkpoint, else None."""
+    try:
+        if not isinstance(part, dict) or part.get("slot") != "messages":
+            return None
+        ref = part.get("ref")
+        if not isinstance(ref, dict) or ref.get("kind") != "compaction":
+            return None
+        message = messages_by_id.get(ref.get("messageID")) if messages_by_id else None
+        if not isinstance(message, dict):
+            return None
+        sections = _compaction_sections(message)
+        return sections or None
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+
 def _extract(part: dict, prompt: dict, messages_by_id: dict[str, dict]) -> str | None:
     if not isinstance(part, dict):
         return None
@@ -120,6 +153,14 @@ def _extract(part: dict, prompt: dict, messages_by_id: dict[str, dict]) -> str |
     if not isinstance(content, list):
         content = []
     kind = ref.get("kind")
+
+    if kind == "compaction":
+        sections = _compaction_sections(message)
+        if not sections:
+            return None
+        return "\n\n".join(
+            f"{section['label']}\n{section['text']}" for section in sections
+        )
 
     if kind == "message":
         if message.get("type") == "assistant":

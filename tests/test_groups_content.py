@@ -2,6 +2,7 @@ from context_lens.content import (
     MAX_CONTENT_CHARS,
     PREVIEW_CHARS,
     cap_content,
+    extract_part_sections,
     extract_part_text,
     make_preview,
 )
@@ -134,6 +135,55 @@ def test_attachment_and_unavailable_content():
         )
         is None
     )
+
+
+def test_compaction_checkpoint_has_summary_and_recent_sections():
+    messages = {
+        "c1": {
+            "id": "c1",
+            "type": "compaction",
+            "summary": "CHECKPOINT SUMMARY",
+            "metadata": {"recent": "RECENT TRANSCRIPT"},
+        }
+    }
+    part = {
+        "slot": "messages",
+        "role": "user",
+        "category": "compaction",
+        "title": "Compaction checkpoint",
+        "ref": {"kind": "compaction", "messageID": "c1"},
+    }
+    assert extract_part_sections(part, {}, messages) == [
+        {"label": "Summary", "text": "CHECKPOINT SUMMARY"},
+        {"label": "Recent messages", "text": "RECENT TRANSCRIPT"},
+    ]
+    text = extract_part_text(part, {}, messages)
+    assert "Summary\nCHECKPOINT SUMMARY" in text
+    assert "Recent messages\nRECENT TRANSCRIPT" in text
+
+    # either field alone still yields a labelled section
+    only_summary = {"c2": {"id": "c2", "type": "compaction", "summary": "ONLY S"}}
+    part2 = dict(part, ref={"kind": "compaction", "messageID": "c2"})
+    assert extract_part_sections(part2, {}, only_summary) == [
+        {"label": "Summary", "text": "ONLY S"}
+    ]
+    only_recent = {
+        "c3": {"id": "c3", "type": "compaction", "metadata": {"recent": "ONLY R"}}
+    }
+    part3 = dict(part, ref={"kind": "compaction", "messageID": "c3"})
+    assert extract_part_sections(part3, {}, only_recent) == [
+        {"label": "Recent messages", "text": "ONLY R"}
+    ]
+
+    # empty, missing, and non-compaction parts yield no sections
+    empty = {"c4": {"id": "c4", "type": "compaction", "summary": "", "metadata": {}}}
+    part4 = dict(part, ref={"kind": "compaction", "messageID": "c4"})
+    assert extract_part_sections(part4, {}, empty) is None
+    assert extract_part_text(part4, {}, empty) is None
+    missing = dict(part, ref={"kind": "compaction", "messageID": "absent"})
+    assert extract_part_sections(missing, {}, messages) is None
+    user_part = dict(part, ref={"kind": "message", "messageID": "c1"})
+    assert extract_part_sections(user_part, {}, messages) is None
 
 
 def test_preview_and_content_cap():

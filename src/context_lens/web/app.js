@@ -1059,7 +1059,18 @@
       return;
     }
 
-    preview.append(el("pre", "pv-content", cached.text));
+    if (Array.isArray(cached.sections) && cached.sections.length) {
+      const boxes = el("div", "pv-sections");
+      for (const section of cached.sections) {
+        const box = el("section", "pv-section");
+        box.append(el("div", "pv-section-label", section.label));
+        box.append(el("pre", "pv-content", section.text));
+        boxes.append(box);
+      }
+      preview.append(boxes);
+    } else {
+      preview.append(el("pre", "pv-content", cached.text));
+    }
     if (cached.truncated) {
       preview.append(el("p", "pv-note", "Showing the first 256 KiB of this item."));
     }
@@ -1105,9 +1116,18 @@
         { signal: controller.signal }
       );
       if (state.sessionId !== sid || controller.signal.aborted) return;
+      const sections = Array.isArray(data.sections)
+        ? data.sections
+            .filter((section) => section && typeof section.label === "string")
+            .map((section) => ({
+              label: section.label,
+              text: String(section.text === null || section.text === undefined ? "" : section.text),
+            }))
+        : null;
       state.contentCache.set(cacheKey, {
         text: String(data.text === null || data.text === undefined ? "" : data.text),
         truncated: Boolean(data.truncated),
+        sections: sections && sections.length ? sections : null,
       });
     } catch (error) {
       if (error && error.name === "AbortError") return;

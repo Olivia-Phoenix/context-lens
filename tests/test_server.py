@@ -203,6 +203,44 @@ def test_content_endpoint_and_unknown_item(live_server):
         assert headers["Content-Type"].startswith("application/json")
 
 
+def test_content_payload_includes_compaction_sections(sample_data):
+    data = copy.deepcopy(sample_data)
+    usage, raw, context = data
+    raw["parts"].append(
+        {
+            "index": 4,
+            "slot": "messages",
+            "wire": "messages[3]",
+            "role": "user",
+            "category": "compaction",
+            "title": "Compaction checkpoint",
+            "chars": 14,
+            "tokens": 5,
+            "offsetTokens": 75,
+            "ref": {"kind": "compaction", "messageID": "c1"},
+        }
+    )
+    context.append(
+        {
+            "id": "c1",
+            "type": "compaction",
+            "summary": "CHECKPOINT SUMMARY",
+            "metadata": {"recent": "RECENT TRANSCRIPT"},
+        }
+    )
+    service = LensService(FakeClient(data), default_session="ses_x")
+    payload = service.content("ses_x", "p4")
+    assert payload["sections"] == [
+        {"label": "Summary", "text": "CHECKPOINT SUMMARY"},
+        {"label": "Recent messages", "text": "RECENT TRANSCRIPT"},
+    ]
+    assert payload["truncated"] is False
+    assert "Summary" in payload["text"] and "RECENT TRANSCRIPT" in payload["text"]
+
+    plain = service.content("ses_x", "p2")
+    assert "sections" not in plain
+
+
 def test_invalid_session_and_methods(live_server):
     base, _, _, _ = live_server
     for session_id in ("ses_bad-id", "not-a-session"):

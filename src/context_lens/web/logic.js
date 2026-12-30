@@ -129,6 +129,7 @@
     if (kind === "user") return "Your input";
     if (kind === "reasoning") return "Agent reasoning";
     if (kind === "assistant") return "Agent text";
+    if (kind === "compaction") return "Compaction checkpoint";
     return fallback || "Context";
   }
 

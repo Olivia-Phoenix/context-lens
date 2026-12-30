@@ -6,7 +6,12 @@ import hashlib
 from dataclasses import dataclass
 from typing import Any, Sequence
 
-from .content import cap_content, extract_part_text, make_preview
+from .content import (
+    cap_content,
+    extract_part_sections,
+    extract_part_text,
+    make_preview,
+)
 from .groups import GROUPS, group_for_bucket
 from .timeline import build_timeline
 
@@ -265,6 +270,8 @@ def _item_kind(part: dict) -> str:
     role = part.get("role") if isinstance(part.get("role"), str) else ""
     category = part.get("category") if isinstance(part.get("category"), str) else ""
     ref = _dict(part.get("ref"))
+    if category == "compaction" or ref.get("kind") == "compaction":
+        return "compaction"
     if slot in ("system", "tools") or role in ("system", "tools"):
         return "system"
     if role == "user":
@@ -405,6 +412,7 @@ def build_snapshot(
         key = f"p{index}"
         title = part.get("title")
         text = extract_part_text(part, prompt, messages_by_id)
+        sections = extract_part_sections(part, prompt, messages_by_id)
         text_bytes = len(text.encode("utf-8")) if isinstance(text, str) else None
         arrival_key = arrival.get(index, "pending")
         items[key] = {
@@ -424,7 +432,18 @@ def build_snapshot(
         }
         if text is not None:
             capped, truncated = cap_content(text)
-            contents[key] = {"text": capped, "truncated": truncated}
+            entry: dict[str, Any] = {"text": capped, "truncated": truncated}
+            if sections:
+                capped_sections = []
+                for section in sections:
+                    section_text, section_truncated = cap_content(section["text"])
+                    truncated = truncated or section_truncated
+                    capped_sections.append(
+                        {"label": section["label"], "text": section_text}
+                    )
+                entry["truncated"] = truncated
+                entry["sections"] = capped_sections
+            contents[key] = entry
 
     group_items: dict[str, list[str]] = {group.id: [] for group in GROUPS}
     for index in range(len(parts)):
