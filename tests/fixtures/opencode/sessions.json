@@ -1,0 +1,28 @@
+[
+  {
+    "id": "ses_fixtureAlpha000000000001",
+    "projectID": "proj_fixture0000000000000000000000000001",
+    "agent": "build",
+    "model": { "id": "fixture-model", "providerID": "fixture-provider", "variant": "low" },
+    "cost": 0,
+    "tokens": { "input": 4100, "output": 320, "reasoning": 180, "cache": { "read": 90000, "write": 0 } },
+    "outcome": "succeeded",
+    "time": { "created": 1760000000000, "updated": 1760000100000, "busy": 1760000090000, "idle": 1760000095000, "viewed": 1760000095000 },
+    "title": "Fixture alpha",
+    "permissions": [ { "action": "browser", "resource": "*", "effect": "allow" } ],
+    "location": { "directory": "C:\\work\\fixture-alpha" }
+  },
+  {
+    "id": "ses_fixtureBravo000000000002",
+    "projectID": "proj_fixture0000000000000000000000000001",
+    "agent": "plan",
+    "model": { "id": "fixture-model", "providerID": "fixture-provider", "variant": "low" },
+    "cost": 0,
+    "tokens": { "input": 10, "output": 5, "reasoning": 0, "cache": { "read": 0, "write": 0 } },
+    "outcome": "idle",
+    "time": { "created": 1760000200000, "updated": 1760000200000, "busy": 1760000200000, "idle": 1760000200000, "viewed": 1760000200000 },
+    "title": "   ",
+    "permissions": [],
+    "location": { "directory": "C:\\work\\fixture-bravo" }
+  }
+]

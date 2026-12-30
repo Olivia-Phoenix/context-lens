@@ -1,0 +1,38 @@
+{
+  "p0": {
+    "text": "You are a fixture harness.\nOnly synthetic text appears.",
+    "truncated": false
+  },
+  "p1": {
+    "text": "# Fixture rules\nBe deterministic.\n",
+    "truncated": false
+  },
+  "p2": {
+    "text": "## shell\nshell { command: string }\n\n## read\nread { path: string }",
+    "truncated": false
+  },
+  "p3": {
+    "text": "Hello fixture",
+    "truncated": false
+  },
+  "p4": {
+    "text": "Thinking about greeting.",
+    "truncated": false
+  },
+  "p5": {
+    "text": "Hi there",
+    "truncated": false
+  },
+  "p6": {
+    "text": "Second line",
+    "truncated": false
+  },
+  "p7": {
+    "text": "Run a command",
+    "truncated": false
+  },
+  "p8": {
+    "text": "shell {}\nhi\n",
+    "truncated": false
+  }
+}

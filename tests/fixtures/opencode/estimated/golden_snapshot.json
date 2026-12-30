@@ -1,0 +1,164 @@
+{
+  "session": {
+    "id": "ses_fixtureBravo000000000002",
+    "title": "(untitled)",
+    "directory": "C:\\work\\fixture-bravo",
+    "updated": 1760000200000
+  },
+  "window": {
+    "measured": 1500,
+    "estimated": true,
+    "limit": 200000,
+    "trigger": 170000,
+    "reserve": 30000,
+    "model": {
+      "id": "fixture-model",
+      "providerID": "fixture-provider",
+      "variant": "low"
+    },
+    "usedTokens": 1500,
+    "headroomTokens": 168500,
+    "reserveTokens": 30000,
+    "usedPct": 0.75,
+    "headroomPct": 84.25,
+    "reservePct": 15.0,
+    "triggerPct": 85.0,
+    "freeUntilCompaction": 168500
+  },
+  "flags": {
+    "compacted": true,
+    "compactionCount": 1,
+    "throughSeq": 7,
+    "promptSource": "estimated"
+  },
+  "groups": [
+    {
+      "id": "system",
+      "label": "System & tools",
+      "color": "#35d0bc",
+      "tokens": 450,
+      "estimatedTokens": 30
+    },
+    {
+      "id": "chat",
+      "label": "Chat & reasoning",
+      "color": "#fb7b8f",
+      "tokens": 300,
+      "estimatedTokens": 20
+    },
+    {
+      "id": "compaction",
+      "label": "Compaction",
+      "color": "#94a3b8",
+      "tokens": 750,
+      "estimatedTokens": 50
+    }
+  ],
+  "groupItems": {
+    "tools": [],
+    "instructions": [],
+    "skills": [],
+    "system": [
+      "p0"
+    ],
+    "chat": [
+      "p2",
+      "p1"
+    ],
+    "compaction": [],
+    "other": []
+  },
+  "timeline": {
+    "positiveTotal": 200,
+    "hasReductions": true
+  },
+  "requests": [
+    {
+      "key": "5:msg_fix_b1",
+      "seq": 5,
+      "messageID": "msg_fix_b1",
+      "prompt": 1200,
+      "delta": 200,
+      "added": 200,
+      "label": "Before compaction",
+      "primary": "chat",
+      "groupId": "chat",
+      "color": "#fb7b8f"
+    },
+    {
+      "key": "7:msg_fix_b2",
+      "seq": 7,
+      "messageID": "msg_fix_b2",
+      "prompt": 800,
+      "delta": -400,
+      "added": 0,
+      "label": "Compaction",
+      "primary": "compaction",
+      "groupId": "compaction",
+      "color": "#94a3b8"
+    }
+  ],
+  "requestItems": {
+    "5:msg_fix_b1": [
+      "p0",
+      "p1"
+    ],
+    "7:msg_fix_b2": []
+  },
+  "pending": {
+    "tokens": 15,
+    "items": [
+      "p3"
+    ]
+  },
+  "items": {
+    "p0": {
+      "key": "p0",
+      "groupId": "system",
+      "name": "Base harness prompt",
+      "subtitle": "core/system",
+      "tokens": 450,
+      "eventTokens": 150,
+      "arrival": "5:msg_fix_b1",
+      "preview": "Estimated harness prompt.\nSynthetic.\n",
+      "hasContent": true,
+      "contentId": "63428e7d03424cf4"
+    },
+    "p1": {
+      "key": "p1",
+      "groupId": "chat",
+      "name": "Compact me",
+      "subtitle": "user",
+      "tokens": 100,
+      "eventTokens": 50,
+      "arrival": "5:msg_fix_b1",
+      "preview": "Compact me",
+      "hasContent": true,
+      "contentId": "c3c2813492c45a94"
+    },
+    "p2": {
+      "key": "p2",
+      "groupId": "chat",
+      "name": "Older thought",
+      "subtitle": "assistant",
+      "tokens": 200,
+      "eventTokens": 0,
+      "arrival": "7:msg_fix_b2",
+      "preview": "Older thought",
+      "hasContent": true,
+      "contentId": "96e4589331d64437"
+    },
+    "p3": {
+      "key": "p3",
+      "groupId": "chat",
+      "name": "Summary line",
+      "subtitle": "assistant",
+      "tokens": 0,
+      "eventTokens": 15,
+      "arrival": "pending",
+      "preview": "Summary line",
+      "hasContent": true,
+      "contentId": "0e1933e45d480c4c"
+    }
+  }
+}

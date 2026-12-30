@@ -27,10 +27,18 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
   → most recent); binds `127.0.0.1` (port 0 = free port) and opens the browser.
 - `src/context_lens/web/` — `index.html`, `styles.css`, `app.js` (UI),
   `logic.js` (pure JS helpers, tested under `node --test`).
-- `tests/` — pytest suite (39 tests). `tests/js/logic.test.cjs` is the node
+- `tests/` — pytest suite (46 tests). `tests/js/logic.test.cjs` is the node
   frontend-logic test, run from `tests/test_js_logic.py` (which skips when
   `node` is absent — the gate script runs it explicitly so it cannot be
   skipped silently).
+- `tests/fixtures/opencode/` — sanitized **synthetic** API fixtures shaped like
+  live `opencode api get` responses (`sessions.json`, `basic/`, `estimated/`),
+  with golden normalized outputs (`golden_snapshot.json`, `golden_contents.json`,
+  `sessions_golden.json`). `tests/test_golden.py` drives the real adapter and
+  normalizer over them. Regenerate after an intentional output change with
+  `UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py` and review the diff.
+  Fixtures must stay synthetic: never paste real session text, ids, paths or
+  personal data into them.
 - `scripts/gate.py` — cross-platform gate: pytest + explicit node logic test,
   both with timeouts.
 
@@ -61,12 +69,17 @@ repo, no remote. Design and plan history live under `docs/superpowers/`
 7. **Read-only viewer, not a manager.** Do not add editing, compaction,
    model/agent switching, session management, direct SQLite access, or
    non-goals from the design without a new spec.
+8. **Golden fixtures are synthetic and sanitized.** Never copy real transcript
+   content, session ids, user paths or personal information into
+   `tests/fixtures/`; when recording new shapes from a live session, extract
+   field names/shapes only and hand-write the values.
 
 ## Commands
 
 ```powershell
 uv sync                                   # once
-uv run pytest -q                          # 39 tests (includes node logic test if node is on PATH)
+uv run pytest -q                          # 46 tests (includes node logic test if node is on PATH)
+UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py   # regenerate golden outputs (review diff)
 node --test tests/js/logic.test.cjs       # explicit frontend-logic test (requires node)
 uv run python scripts/gate.py             # gate: pytest + explicit node test, with timeouts
 uv run context-lens                       # default session; opens browser

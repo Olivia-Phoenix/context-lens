@@ -1,0 +1,93 @@
+{
+  "sessionID": "ses_fixtureAlpha000000000001",
+  "throughSeq": 42,
+  "compacted": false,
+  "compactionCount": 0,
+  "estimatedTotal": 2200,
+  "window": {
+    "measured": 2300,
+    "limit": 100000,
+    "compactionTrigger": 85000,
+    "reserve": 15000,
+    "lastOutput": 25,
+    "lastReasoning": 20,
+    "model": { "id": "fixture-model", "providerID": "fixture-provider", "variant": "low" }
+  },
+  "cache": {
+    "last": { "input": 100, "cacheRead": 2000, "cacheWrite": 0 },
+    "session": { "input": 500, "cacheRead": 9000, "cacheWrite": 0 },
+    "misses": 1
+  },
+  "media": { "count": 0, "bytes": 0 },
+  "prompt": {
+    "source": "live",
+    "system": [
+      {
+        "label": "Base harness prompt",
+        "source": "core/system",
+        "chars": 61,
+        "tokens": 40,
+        "text": "You are a fixture harness.\nOnly synthetic text appears."
+      },
+      {
+        "label": "C:\\work\\fixture-alpha\\AGENTS.md",
+        "source": "core/instructions",
+        "chars": 34,
+        "tokens": 25,
+        "text": "# Fixture rules\nBe deterministic.\n"
+      }
+    ],
+    "tools": [
+      {
+        "label": "shell",
+        "source": "tool/shell",
+        "chars": 30,
+        "tokens": 30,
+        "text": "shell { command: string }"
+      },
+      {
+        "label": "read",
+        "source": "tool/read",
+        "chars": 28,
+        "tokens": 30,
+        "text": "read { path: string }"
+      }
+    ]
+  },
+  "buckets": [
+    { "id": "baseline", "tokens": 40, "count": 1, "items": [ { "id": "item:0", "label": "Base harness prompt", "tokens": 40, "chars": 61, "ref": { "kind": "system", "source": "core/system" } } ] },
+    { "id": "agents_local", "tokens": 25, "count": 1, "items": [] },
+    { "id": "cm_catalog", "tokens": 60, "count": 2, "items": [] },
+    { "id": "chat", "tokens": 10, "count": 1, "items": [] },
+    { "id": "reasoning", "tokens": 50, "count": 2, "items": [] },
+    { "id": "shell", "tokens": 45, "count": 1, "items": [] }
+  ],
+  "steps": [
+    {
+      "seq": 1,
+      "messageID": "msg_fix_a1",
+      "prompt": 1000,
+      "input": 900,
+      "output": 30,
+      "reasoning": 15,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "delta": 120,
+      "primary": "reasoning",
+      "label": "First request"
+    },
+    {
+      "seq": 2,
+      "messageID": "msg_fix_a2",
+      "prompt": 1120,
+      "input": 80,
+      "output": 25,
+      "reasoning": 20,
+      "cacheRead": 1000,
+      "cacheWrite": 0,
+      "delta": 240,
+      "primary": "shell",
+      "label": "Second request"
+    }
+  ]
+}

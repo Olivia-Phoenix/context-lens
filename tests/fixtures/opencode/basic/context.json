@@ -1,0 +1,66 @@
+[
+  {
+    "id": "msg_fix_u1",
+    "metadata": { "agent": "build", "model": { "providerID": "fixture-provider", "modelID": "fixture-model", "variant": "low" } },
+    "time": { "created": 1760000001000 },
+    "text": "Hello fixture",
+    "type": "user"
+  },
+  {
+    "id": "msg_fix_a1",
+    "time": { "created": 1760000002000, "firstToken": 1760000002100, "streamed": 1760000002200, "completed": 1760000002300 },
+    "type": "assistant",
+    "agent": "build",
+    "model": { "id": "fixture-model", "providerID": "fixture-provider", "variant": "low" },
+    "credentialID": "cred_fixture",
+    "content": [
+      { "type": "reasoning", "text": "Thinking about greeting.", "native": { "reasoningField": "reasoning_content" }, "time": { "created": 1760000002100, "completed": 1760000002150 } },
+      { "type": "text", "text": "Hi there" }
+    ],
+    "finish": "stop",
+    "rawFinish": "stop",
+    "cost": 0,
+    "tokens": { "input": 1000, "output": 12, "reasoning": 10, "cache": { "read": 0, "write": 0 } }
+  },
+  {
+    "id": "msg_fix_idle1",
+    "time": { "created": 1760000002400 },
+    "type": "idle",
+    "outcome": "succeeded"
+  },
+  {
+    "id": "msg_fix_a2",
+    "time": { "created": 1760000003000, "firstToken": 1760000003100, "streamed": 1760000003200 },
+    "type": "assistant",
+    "agent": "build",
+    "model": { "id": "fixture-model", "providerID": "fixture-provider", "variant": "low" },
+    "credentialID": "cred_fixture",
+    "content": [
+      { "type": "reasoning", "text": "Run a command", "native": { "reasoningField": "reasoning_content" }, "time": { "created": 1760000003100, "completed": 1760000003150 } },
+      {
+        "type": "tool",
+        "id": "call_fix_1",
+        "name": "shell",
+        "executed": false,
+        "state": {
+          "status": "completed",
+          "input": { "command": "echo hi" },
+          "metadata": { "exit": 0 },
+          "content": [ { "type": "text", "text": "hi\n" } ]
+        },
+        "time": { "created": 1760000003200, "ran": 1760000003250 }
+      }
+    ],
+    "finish": "stop",
+    "rawFinish": "stop",
+    "cost": 0,
+    "tokens": { "input": 1120, "output": 25, "reasoning": 20, "cache": { "read": 1000, "write": 0 } }
+  },
+  {
+    "id": "msg_fix_u2",
+    "metadata": { "agent": "build", "model": { "providerID": "fixture-provider", "modelID": "fixture-model", "variant": "low" } },
+    "time": { "created": 1760000004000 },
+    "text": "Second line",
+    "type": "user"
+  }
+]

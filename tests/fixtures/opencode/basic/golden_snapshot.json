@@ -1,0 +1,242 @@
+{
+  "session": {
+    "id": "ses_fixtureAlpha000000000001",
+    "title": "Fixture alpha",
+    "directory": "C:\\work\\fixture-alpha",
+    "updated": 1760000100000
+  },
+  "window": {
+    "measured": 2300,
+    "estimated": false,
+    "limit": 100000,
+    "trigger": 85000,
+    "reserve": 15000,
+    "model": {
+      "id": "fixture-model",
+      "providerID": "fixture-provider",
+      "variant": "low"
+    },
+    "usedTokens": 2300,
+    "headroomTokens": 82700,
+    "reserveTokens": 15000,
+    "usedPct": 2.3,
+    "headroomPct": 82.69999999999999,
+    "reservePct": 15.0,
+    "triggerPct": 85.0,
+    "freeUntilCompaction": 82700
+  },
+  "flags": {
+    "compacted": false,
+    "compactionCount": 0,
+    "throughSeq": 42,
+    "promptSource": "live"
+  },
+  "groups": [
+    {
+      "id": "tools",
+      "label": "Tool results",
+      "color": "#f2a33a",
+      "tokens": 450,
+      "estimatedTokens": 45
+    },
+    {
+      "id": "instructions",
+      "label": "Instruction files",
+      "color": "#62a0f5",
+      "tokens": 250,
+      "estimatedTokens": 25
+    },
+    {
+      "id": "system",
+      "label": "System & tools",
+      "color": "#35d0bc",
+      "tokens": 1000,
+      "estimatedTokens": 100
+    },
+    {
+      "id": "chat",
+      "label": "Chat & reasoning",
+      "color": "#fb7b8f",
+      "tokens": 600,
+      "estimatedTokens": 60
+    }
+  ],
+  "groupItems": {
+    "tools": [],
+    "instructions": [
+      "p1"
+    ],
+    "skills": [],
+    "system": [
+      "p2",
+      "p0"
+    ],
+    "chat": [
+      "p4",
+      "p5",
+      "p3"
+    ],
+    "compaction": [],
+    "other": []
+  },
+  "timeline": {
+    "positiveTotal": 360,
+    "hasReductions": false
+  },
+  "requests": [
+    {
+      "key": "1:msg_fix_a1",
+      "seq": 1,
+      "messageID": "msg_fix_a1",
+      "prompt": 1000,
+      "delta": 120,
+      "added": 120,
+      "label": "First request",
+      "primary": "reasoning",
+      "groupId": "chat",
+      "color": "#fb7b8f"
+    },
+    {
+      "key": "2:msg_fix_a2",
+      "seq": 2,
+      "messageID": "msg_fix_a2",
+      "prompt": 1120,
+      "delta": 240,
+      "added": 240,
+      "label": "Second request",
+      "primary": "shell",
+      "groupId": "tools",
+      "color": "#f2a33a"
+    }
+  ],
+  "requestItems": {
+    "1:msg_fix_a1": [
+      "p2",
+      "p0",
+      "p1",
+      "p3"
+    ],
+    "2:msg_fix_a2": [
+      "p4",
+      "p5"
+    ]
+  },
+  "pending": {
+    "tokens": 73,
+    "items": [
+      "p8",
+      "p7",
+      "p6"
+    ]
+  },
+  "items": {
+    "p0": {
+      "key": "p0",
+      "groupId": "system",
+      "name": "Base harness prompt",
+      "subtitle": "core/system",
+      "tokens": 400,
+      "eventTokens": 36,
+      "arrival": "1:msg_fix_a1",
+      "preview": "You are a fixture harness.\nOnly synthetic text appears.",
+      "hasContent": true,
+      "contentId": "b7b4a8e1b1d45803"
+    },
+    "p1": {
+      "key": "p1",
+      "groupId": "instructions",
+      "name": "C:\\work\\fixture-alpha\\AGENTS.md",
+      "subtitle": "core/instructions",
+      "tokens": 250,
+      "eventTokens": 22,
+      "arrival": "1:msg_fix_a1",
+      "preview": "# Fixture rules\nBe deterministic.\n",
+      "hasContent": true,
+      "contentId": "b312331afcbff494"
+    },
+    "p2": {
+      "key": "p2",
+      "groupId": "system",
+      "name": "Tool definitions (2)",
+      "subtitle": "tool schema",
+      "tokens": 600,
+      "eventTokens": 53,
+      "arrival": "1:msg_fix_a1",
+      "preview": "## shell\nshell { command: string }\n\n## read\nread { path: string }",
+      "hasContent": true,
+      "contentId": "8b35caed983bbcb1"
+    },
+    "p3": {
+      "key": "p3",
+      "groupId": "chat",
+      "name": "Hello fixture",
+      "subtitle": "user",
+      "tokens": 115,
+      "eventTokens": 9,
+      "arrival": "1:msg_fix_a1",
+      "preview": "Hello fixture",
+      "hasContent": true,
+      "contentId": "2910d06d0a10dd05"
+    },
+    "p4": {
+      "key": "p4",
+      "groupId": "chat",
+      "name": "Thinking about greeting",
+      "subtitle": "assistant",
+      "tokens": 346,
+      "eventTokens": 171,
+      "arrival": "2:msg_fix_a2",
+      "preview": "Thinking about greeting.",
+      "hasContent": true,
+      "contentId": "93a35eb3bffb360f"
+    },
+    "p5": {
+      "key": "p5",
+      "groupId": "chat",
+      "name": "Hi there",
+      "subtitle": "assistant",
+      "tokens": 139,
+      "eventTokens": 69,
+      "arrival": "2:msg_fix_a2",
+      "preview": "Hi there",
+      "hasContent": true,
+      "contentId": "8328c36d18b7834a"
+    },
+    "p6": {
+      "key": "p6",
+      "groupId": "chat",
+      "name": "Second line",
+      "subtitle": "user",
+      "tokens": 0,
+      "eventTokens": 8,
+      "arrival": "pending",
+      "preview": "Second line",
+      "hasContent": true,
+      "contentId": "c8b588f708d6d7e7"
+    },
+    "p7": {
+      "key": "p7",
+      "groupId": "chat",
+      "name": "Run a command",
+      "subtitle": "assistant",
+      "tokens": 0,
+      "eventTokens": 20,
+      "arrival": "pending",
+      "preview": "Run a command",
+      "hasContent": true,
+      "contentId": "7b6a0ff6a4b28308"
+    },
+    "p8": {
+      "key": "p8",
+      "groupId": "tools",
+      "name": "echo hi",
+      "subtitle": "shell · assistant",
+      "tokens": 0,
+      "eventTokens": 45,
+      "arrival": "pending",
+      "preview": "shell {}\nhi\n",
+      "hasContent": true,
+      "contentId": "154fbd6d8df9abbd"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "p0": {
+    "text": "Estimated harness prompt.\nSynthetic.\n",
+    "truncated": false
+  },
+  "p1": {
+    "text": "Compact me",
+    "truncated": false
+  },
+  "p2": {
+    "text": "Older thought",
+    "truncated": false
+  },
+  "p3": {
+    "text": "Summary line",
+    "truncated": false
+  }
+}

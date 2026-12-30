@@ -1,0 +1,13 @@
+{
+  "sessionID": "ses_fixtureBravo000000000002",
+  "throughSeq": 7,
+  "source": "estimated",
+  "model": { "id": "fixture-model", "providerID": "fixture-provider", "variant": "low" },
+  "measuredPrompt": 0,
+  "parts": [
+    { "index": 0, "slot": "system", "wire": "system[0]", "role": "system", "category": "baseline", "title": "Base harness prompt", "chars": 37, "tokens": 30, "offsetTokens": 0, "ref": { "kind": "system", "source": "core/system" } },
+    { "index": 1, "slot": "messages", "wire": "messages[0]", "role": "user", "category": "chat", "title": "Compact me", "chars": 9, "tokens": 10, "offsetTokens": 30, "ref": { "kind": "message", "messageID": "msg_fix_u0" } },
+    { "index": 2, "slot": "messages", "wire": "messages[1]", "role": "assistant", "category": "reasoning", "title": "Older thought", "chars": 13, "tokens": 20, "offsetTokens": 40, "ref": { "kind": "part", "messageID": "msg_fix_b1", "index": 0, "name": "reasoning" } },
+    { "index": 3, "slot": "messages", "wire": "messages[2]", "role": "assistant", "category": "chat", "title": "Summary line", "chars": 12, "tokens": 15, "offsetTokens": 60, "ref": { "kind": "part", "messageID": "msg_fix_b2", "index": 0, "name": "text" } }
+  ]
+}

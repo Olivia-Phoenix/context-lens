@@ -1,0 +1,18 @@
+{
+  "sessionID": "ses_fixtureAlpha000000000001",
+  "throughSeq": 42,
+  "source": "live",
+  "model": { "id": "fixture-model", "providerID": "fixture-provider", "variant": "low" },
+  "measuredPrompt": 2300,
+  "parts": [
+    { "index": 0, "slot": "system", "wire": "system[0]", "role": "system", "category": "baseline", "title": "Base harness prompt", "chars": 61, "tokens": 40, "offsetTokens": 0, "ref": { "kind": "system", "source": "core/system" } },
+    { "index": 1, "slot": "system", "wire": "system[1]", "role": "system", "category": "agents_local", "title": "C:\\work\\fixture-alpha\\AGENTS.md", "chars": 34, "tokens": 25, "offsetTokens": 40, "ref": { "kind": "instruction", "source": "core/instructions", "name": "C:\\work\\fixture-alpha\\AGENTS.md" } },
+    { "index": 2, "slot": "tools", "wire": "tools.definitions[]", "role": "tools", "category": "cm_catalog", "title": "Tool definitions (2)", "chars": 58, "tokens": 60, "offsetTokens": 65, "meta": "2 tools", "ref": { "kind": "tools" } },
+    { "index": 3, "slot": "messages", "wire": "messages[0]", "role": "user", "category": "chat", "title": "Hello fixture", "chars": 13, "tokens": 10, "offsetTokens": 125, "ref": { "kind": "message", "messageID": "msg_fix_u1" } },
+    { "index": 4, "slot": "messages", "wire": "messages[1]", "role": "assistant", "category": "reasoning", "title": "Thinking about greeting", "chars": 24, "tokens": 30, "offsetTokens": 135, "ref": { "kind": "part", "messageID": "msg_fix_a1", "index": 0, "name": "reasoning" } },
+    { "index": 5, "slot": "messages", "wire": "messages[2]", "role": "assistant", "category": "chat", "title": "Hi there", "chars": 8, "tokens": 12, "offsetTokens": 165, "ref": { "kind": "part", "messageID": "msg_fix_a1", "index": 1 } },
+    { "index": 6, "slot": "messages", "wire": "messages[3]", "role": "user", "category": "chat", "title": "Second line", "chars": 11, "tokens": 8, "offsetTokens": 177, "ref": { "kind": "message", "messageID": "msg_fix_u2" } },
+    { "index": 7, "slot": "messages", "wire": "messages[4]", "role": "assistant", "category": "reasoning", "title": "Run a command", "chars": 15, "tokens": 20, "offsetTokens": 185, "ref": { "kind": "part", "messageID": "msg_fix_a2", "index": 0, "name": "reasoning" } },
+    { "index": 8, "slot": "messages", "wire": "messages[5]", "role": "assistant", "category": "shell", "title": "echo hi", "chars": 6, "tokens": 45, "offsetTokens": 205, "ref": { "kind": "part", "messageID": "msg_fix_a2", "partID": "call_fix_1", "toolName": "shell" } }
+  ]
+}

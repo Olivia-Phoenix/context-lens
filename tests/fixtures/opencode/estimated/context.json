@@ -1,0 +1,39 @@
+[
+  {
+    "id": "msg_fix_u0",
+    "metadata": { "agent": "plan", "model": { "providerID": "fixture-provider", "modelID": "fixture-model", "variant": "low" } },
+    "time": { "created": 1760000201000 },
+    "text": "Compact me",
+    "type": "user"
+  },
+  {
+    "id": "msg_fix_b1",
+    "time": { "created": 1760000202000, "firstToken": 1760000202100, "streamed": 1760000202200, "completed": 1760000202300 },
+    "type": "assistant",
+    "agent": "plan",
+    "model": { "id": "fixture-model", "providerID": "fixture-provider", "variant": "low" },
+    "credentialID": "cred_fixture",
+    "content": [
+      { "type": "reasoning", "text": "Older thought", "native": { "reasoningField": "reasoning_content" }, "time": { "created": 1760000202100, "completed": 1760000202150 } }
+    ],
+    "finish": "stop",
+    "rawFinish": "stop",
+    "cost": 0,
+    "tokens": { "input": 1200, "output": 20, "reasoning": 20, "cache": { "read": 0, "write": 0 } }
+  },
+  {
+    "id": "msg_fix_b2",
+    "time": { "created": 1760000203000, "firstToken": 1760000203100, "streamed": 1760000203200 },
+    "type": "assistant",
+    "agent": "plan",
+    "model": { "id": "fixture-model", "providerID": "fixture-provider", "variant": "low" },
+    "credentialID": "cred_fixture",
+    "content": [
+      { "type": "text", "text": "Summary line" }
+    ],
+    "finish": "stop",
+    "rawFinish": "stop",
+    "cost": 0,
+    "tokens": { "input": 800, "output": 5, "reasoning": 0, "cache": { "read": 0, "write": 0 } }
+  }
+]
