@@ -110,7 +110,29 @@
     return previousKey !== currentKey || currentKey === null;
   }
 
+  // Session picker list: root sessions only (subagent sessions are reached by
+  // clicking them in the Subagents panel), plus the current session when it is
+  // itself a child so the picker always shows where you are.
+  function visibleSessions(sessions, currentId) {
+    if (!Array.isArray(sessions)) return [];
+    const out = [];
+    let hasCurrent = false;
+    for (const session of sessions) {
+      if (!session || !session.id) continue;
+      const isChild = !!session.parentID;
+      if (!isChild || session.id === currentId) {
+        out.push(session);
+      }
+      if (session.id === currentId) hasCurrent = true;
+    }
+    if (currentId && !hasCurrent) {
+      out.push({ id: currentId, title: "", parentID: null });
+    }
+    return out;
+  }
+
   return {
+    visibleSessions: visibleSessions,
     contentCacheKey: contentCacheKey,
     timelineLayout: timelineLayout,
     Z_MIN: Z_MIN,

@@ -446,7 +446,9 @@ h1 { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: -.02em; font
 .subagents-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 6px; }
 .subagent-summary { font-size: 12px; }
 .subagent-list { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow: auto; }
-.subagent-row { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; padding: 2px 0; }
+.subagent-row { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; padding: 2px 4px; background: none; border: 0; border-radius: 4px; color: inherit; font-family: inherit; text-align: left; cursor: pointer; width: 100%; }
+.subagent-row:hover, .subagent-row:focus-visible { background: rgba(255, 255, 255, 0.06); outline: none; }
+.subagent-row:focus-visible { box-shadow: 0 0 0 1px var(--accent, #62a0f5); }
 .subagent-agent { flex: 0 0 auto; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted, #9aa3b2); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
 .subagent-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subagent-tokens { flex: 0 0 auto; color: var(--muted, #9aa3b2); }

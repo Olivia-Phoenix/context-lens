@@ -113,3 +113,28 @@ test("shouldRevealSelection only when the effective item changes", () => {
   assert.equal(logic.shouldRevealSelection("pending", "pending"), false);
   assert.equal(logic.shouldRevealSelection("a", null), true);
 });
+
+test("visibleSessions hides subagent children except the current session", () => {
+  const sessions = [
+    { id: "ses_root1", title: "Root 1", parentID: null },
+    { id: "ses_child", title: "Child", parentID: "ses_root1" },
+    { id: "ses_root2", title: "Root 2" },
+    { id: "ses_grandchild", title: "Grandchild", parentID: "ses_child" },
+  ];
+  assert.deepEqual(
+    logic.visibleSessions(sessions, "ses_root1").map((s) => s.id),
+    ["ses_root1", "ses_root2"]
+  );
+  // a selected child stays in the picker so the current location is shown
+  assert.deepEqual(
+    logic.visibleSessions(sessions, "ses_child").map((s) => s.id),
+    ["ses_root1", "ses_child", "ses_root2"]
+  );
+  // unknown current id is appended as a placeholder entry
+  assert.deepEqual(
+    logic.visibleSessions(sessions, "ses_missing").map((s) => s.id),
+    ["ses_root1", "ses_root2", "ses_missing"]
+  );
+  assert.deepEqual(logic.visibleSessions(null, "x"), []);
+  assert.deepEqual(logic.visibleSessions([null, {}, "bad"], null), []);
+});

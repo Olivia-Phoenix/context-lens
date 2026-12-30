@@ -248,8 +248,9 @@
       return;
     }
     select.disabled = false;
-    const ids = new Set(state.sessions.map((session) => session.id));
-    for (const session of state.sessions) {
+    const visible = Logic.visibleSessions(state.sessions, state.sessionId);
+    const ids = new Set(visible.map((session) => session.id));
+    for (const session of visible) {
       const option = el("option", "", sessionLabel(session));
       option.value = session.id;
       select.append(option);
@@ -259,7 +260,8 @@
       option.value = state.sessionId;
       select.append(option);
     }
-    select.value = state.sessionId || state.defaultSession || state.sessions[0].id;
+    const fallback = state.sessionId || state.defaultSession || (visible[0] && visible[0].id) || state.sessions[0].id;
+    select.value = fallback;
   }
 
   async function loadSessions() {
@@ -310,8 +312,8 @@
     state.renderedTimelineKey = null;
     state.sessionsFailed = false;
 
-    const select = byId("session-select");
-    select.value = id;
+    // Re-render the picker so a child session (now current) gets an option.
+    renderSessions();
     if (options.push !== false) {
       const url = new URL(window.location.href);
       url.searchParams.set("session", id);
@@ -1417,22 +1419,28 @@
     }
     box.hidden = false;
     const t = subs.tokens || {};
+    const fresh = (Number(t.input) || 0) + (Number(t.output) || 0) + (Number(t.reasoning) || 0);
     const parts = [
       Number(subs.count) + (Number(subs.count) === 1 ? " session" : " sessions"),
-      fmtTokens(t.total) + " tokens",
-      fmtTokens(t.input) + " in / " + fmtTokens(t.output) + " out / " + fmtTokens(t.reasoning) + " reasoning / " + fmtTokens(t.cacheRead) + " cache read",
+      fmtTokens(fresh) + " tokens (" + fmtTokens(t.input) + " in / " + fmtTokens(t.output) + " out / " + fmtTokens(t.reasoning) + " reasoning)",
+      fmtTokens(t.cacheRead) + " cache read",
     ];
     if (Number(subs.cost) > 0) parts.push("$" + Number(subs.cost).toFixed(2));
+    const agents = (subs.byAgent || []).map((slot) => (slot.agent || "agent") + " \u00d7" + Number(slot.count || 0));
+    if (agents.length) parts.push("agents: " + agents.join(", "));
     summary.textContent = parts.join(" \u00b7 ");
     for (const item of subs.items || []) {
-      const row = el("div", "subagent-row");
+      const row = el("button", "subagent-row");
+      row.type = "button";
       row.append(el("span", "subagent-agent", item.agent || "agent"));
       row.append(el("span", "subagent-title", item.title || "(untitled)"));
       const tk = item.tokens || {};
-      const nums = fmtTokens(tk.total) + " tokens";
-      row.append(el("span", "subagent-tokens num", nums));
+      row.append(el("span", "subagent-tokens num", fmtTokens(tk.total) + " tokens"));
       if (Number(item.depth) > 1) row.append(el("span", "subagent-depth", "depth " + item.depth));
-      if (item.id) row.title = item.id;
+      if (item.id) {
+        row.title = item.id + " - open this subagent session";
+        row.addEventListener("click", () => selectSession(item.id));
+      }
       list.append(row);
     }
   }

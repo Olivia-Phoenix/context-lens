@@ -126,3 +126,5 @@ def test_subagent_attribution_hooks_exist():
     assert "renderSubagents();" in js
     assert "snapshot.subagents" in js
     assert "subagent-row" in js
+    assert "Logic.visibleSessions(state.sessions, state.sessionId)" in js
+    assert 'addEventListener("click", () => selectSession(item.id))' in js

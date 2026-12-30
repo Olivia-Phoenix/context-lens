@@ -109,6 +109,12 @@ def main(
             return 1
         if result.returncode != 0:
             print(f"install: command failed (exit {result.returncode})", file=sys.stderr)
+            if not args.uninstall:
+                print(
+                    "install: if the installed context-lens is still running, stop it "
+                    "and retry (the running tool can lock its files on Windows)",
+                    file=sys.stderr,
+                )
             return 1
 
     if args.uninstall:
