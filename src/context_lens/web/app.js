@@ -18,7 +18,7 @@
     snapshot: null,
     mode: "timeline",
     problemKey: null,
-    showProblems: true,
+    showProblems: false,
     groupId: null,
     groupItemKey: null,
     pinnedRequestKey: null,

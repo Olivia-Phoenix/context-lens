@@ -508,7 +508,9 @@ details.recent-extra > .recent-detail-section { margin-top: 8px; }
 .insp-row[data-kind="reasoning"] .row-sub { color: #b58cff; }
 
 /* -- problems panel -------------------------------------------------------- */
-.problems-toggle.on { border-color: #4a6fa5; background: #1e2c42; color: #eaf1fb; }
+.problems-toggle { color: #ff8a9a; border-color: rgba(255, 138, 154, .42); }
+.problems-toggle:hover { color: #ffb0bb; border-color: rgba(255, 138, 154, .68); }
+.problems-toggle.on { border-color: rgba(255, 138, 154, .68); background: rgba(255, 138, 154, .12); color: #ff9aa8; }
 .problems-panel { margin-bottom: 18px; padding: 16px 20px 14px; }
 .problems-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 9px; }
 .problems-title { font-size: 14px; font-weight: 700; letter-spacing: -.01em; }

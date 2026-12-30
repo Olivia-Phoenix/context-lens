@@ -176,6 +176,7 @@ def test_problems_panel_hooks_exist():
         "function openProblem(problem)",
         "state.problemKey",
         "state.showProblems",
+        "showProblems: false",
         'byId("problems-toggle").addEventListener("click"',
         "section.hidden = !state.showProblems",
         "problem.requestKey",
@@ -186,6 +187,7 @@ def test_problems_panel_hooks_exist():
         assert name in js, name
     css = (WEB_DIR / "styles.css").read_text(encoding="utf-8")
     for selector in (
+        ".problems-toggle {",
         ".problems-toggle.on {",
         ".problems-panel {",
         ".problem-row {",
